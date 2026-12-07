@@ -41,6 +41,7 @@ struct LibraryView: View {
       TimelineView(.periodic(from: .now, by: 0.25)) { context in
         VStack(alignment: .leading, spacing: Theme.Space.s) {
           Text(activity.isCancelling ? "Stopping…" : activity.kind.title).font(.swissTitle)
+            .padding(.trailing, 96)  // room for the overlaid button, so a long title cannot run under it
             .frame(maxWidth: .infinity, alignment: .leading)
             // Overlaid, so the panel keeps its height when the button goes at 100%.
             .overlay(alignment: .trailing) {

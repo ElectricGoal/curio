@@ -14,7 +14,7 @@
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-<p align="center"><img src="docs/images/demo.gif" width="800" alt="Typing &quot;dog on a sofa&quot; and then &quot;city at night&quot; into Curio's search bar, with matching photos appearing as each is typed"></p>
+<p align="center"><img src="docs/images/demo.gif" width="800" alt="Adding an album to Curio: it indexes itself, suggests example searches, and typing &quot;city at night&quot; brings night skylines to the top"></p>
 
 A native macOS app for curating your images: browse any folder, find a picture by describing it, and clear out duplicates. Search runs on your Mac's GPU, works offline once its model is downloaded, and your photos never leave your Mac.
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/ElectricGoal/curio/main/scripts/ins
 
 This downloads the latest release and installs it to `/Applications` ([install.sh](scripts/install.sh)). Run it again to update; it replaces the app and keeps your settings, models and indexes. To uninstall, move `/Applications/Curio.app` to the Trash.
 
-The app is about a 6 MB download and 38 MB installed. On first launch Curio asks which search model to download — **MobileCLIP-S4** (recommended, about 890 MB) or the lighter **CLIP ViT-B/32** (about 300 MB). You can browse right away and choose **Not Now** to download later; after that, Curio needs no network.
+The app is about a 6.5 MB download and 40 MB installed. On first launch Curio asks which search model to download — **MobileCLIP-S4** (recommended, about 890 MB) or the lighter **CLIP ViT-B/32** (about 300 MB). You can browse right away and choose **Not Now** to download later. A download that is interrupted resumes where it stopped; after that, Curio needs no network.
 
 <details><summary>Why a script? Installing from the disk image instead</summary>
 
@@ -36,7 +36,7 @@ Curio is not signed with an Apple Developer ID, so macOS cannot verify it, and h
 
 **macOS 14 to 26.** Open the disk image and drag **Curio** to **Applications**. The first time you open it, macOS refuses: go to **System Settings › Privacy & Security**, scroll to the message about Curio, and choose **Open Anyway**. (Or run `xattr -dr com.apple.quarantine /Applications/Curio.app` once.)
 
-**macOS 27 and later.** Dragging Curio to Applications fails with "Could not install — This Mac could not verify the app, so nothing was installed." Use the script above, or give it a disk image you already downloaded: `bash install.sh ~/Downloads/Curio-0.0.2-arm64.dmg`.
+**macOS 27 and later.** Dragging Curio to Applications fails with "Could not install — This Mac could not verify the app, so nothing was installed." Use the script above, or give it a disk image you already downloaded: `bash install.sh ~/Downloads/Curio-0.0.3-arm64.dmg`.
 
 </details>
 
@@ -59,7 +59,7 @@ open /Applications/Curio.app
 - **Clean Up**: gathers screenshots, memes, receipts, blurry and dark shots for you to review and remove in one step.
 - **Filter in steps**: a chain of keep/remove steps by description, with an optional vision model ([Liquid d1-2B](https://huggingface.co/LiquidAI/d1-2B)) that looks at each image when a step has to be right; copy or move the result to a folder.
 - **Auto-tags and saved searches** that stay current as you add photos.
-- **Index once, stay current**: pause, quit or unplug mid-index and nothing is lost; updates read only new or changed files.
+- **Index once, stay current**: a new album of up to 5,000 images indexes itself; pause, quit or unplug mid-index and nothing is lost; updates read only new or changed files.
 
 Text searches take about 8 ms and indexing runs at about 33 images a second with MobileCLIP-S4 on an M4 ([benchmarks](docs/BENCHMARKS.md)).
 
@@ -71,7 +71,7 @@ The full manual is in **[docs/GUIDE.md](docs/GUIDE.md)**; the models, their size
 |---|---|---|
 | <img src="docs/images/search.jpg" alt="Results for &quot;dog on a sofa&quot;, dogs first"> | <img src="docs/images/duplicates.jpg" alt="Near-identical groups, each with one copy marked Keep and the others Trash"> | <img src="docs/images/filter-dark.jpg" alt="A three-step filter chain keeping photos of dogs and cats, in dark mode"> |
 
-Shown with CLIP ViT-B/32 on a sample of public-domain images ([credits](docs/images/CREDITS.md)).
+Shown with MobileCLIP-S4 on a sample of public-domain images ([credits](docs/images/CREDITS.md)).
 
 ## Why Curio
 

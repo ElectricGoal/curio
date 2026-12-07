@@ -18,6 +18,7 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 - **Describe what you want** — "a quiet beach at sunset", "receipts", "dog on a sofa" — and results update as you type.
 - **Search by example**: click the image button, drop an image onto the window, or choose **Find Similar** on any photo.
 - **Combine an image with words**: after searching by example, type to steer the results — "at night", or "-people" to leave people out. Separate several with commas.
+- Until you type, a few example searches sit under the search bar; click one to try it.
 - Searches take milliseconds once the model is loaded. Esc returns to the full library.
 
 ## Tags and saved searches
@@ -43,7 +44,10 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 
 ## Index once, stay current
 
-- **Index** a folder once to make it searchable. A single progress bar shows the time left from the start.
+- A newly added album of up to 5,000 images in a folder Curio can write to indexes itself. A bigger folder waits for you to choose **Index Now**; as the index is kept inside the folder, Curio does not start on its own in one it cannot write to. A panel above the photos shows the progress and the time left, with **Pause**.
+
+  <img src="images/indexing.jpg" width="640" alt="The progress panel while Curio indexes a new album: 16 of 88 images, a few seconds left">
+
 - **Pause and resume** at any time. Work is saved as it goes, so quitting mid-index or unplugging a drive loses nothing; it picks up where it stopped.
 - When images are added or changed, Curio says how many are not searchable yet. **Update Index** (⌘U) reads only those.
 - Files that cannot be opened are noted once and not retried on every update.
@@ -61,7 +65,7 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 
 ## Private and lightweight
 
-- Everything runs on your Mac's GPU, inside the app: search with Core ML, careful filter steps with MLX. No account; the network is used only to download a model.
+- Everything runs on your Mac's GPU, inside the app: search with Core ML, careful filter steps with MLX. No account; the network is used only to download a model. A download that is cut off resumes where it stopped: files already verified are kept, and only a file that was interrupted starts again.
 - Search uses about 0.2–0.4 GB of memory and is ready a fraction of a second after launch.
 - A clean, monochrome style that follows your Mac's light or dark appearance, or stays light or dark if you choose one in **Settings**. Everything is in one window, with no title bar.
 - A footer along the bottom shows the running task with its progress and a Pause button, then the number of images, what is searchable, the model in use, and the gear for Settings.

@@ -189,6 +189,11 @@ public actor NativeEngine: SearchEngine {
       try await library.install(alias, onProgress: report)
     }
     forget(alias)
+    if decision == nil {
+      // Load it now, so the first index run does not wait for Core ML's first compile.
+      // Best effort: a failed or refused load surfaces when the model is next used.
+      Task { _ = try? await self.model(alias) }
+    }
     onProgress(EngineProgress(message, estimate: .done))
     return ModelChange(model: alias, installed: true)
   }

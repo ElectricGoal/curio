@@ -44,14 +44,17 @@ public final class CoreMLEmbeddingModel: EmbeddingModel, @unchecked Sendable {
     let configuration = MLModelConfiguration()
     configuration.computeUnits = computeUnits
     do {
-      let image = try await compiled(
-        directory.appendingPathComponent(manifest.imageModel), cache: cache, name: "image")
-      let text = try await compiled(
-        directory.appendingPathComponent(manifest.textModel), cache: cache, name: "text")
+      // Both halves compile and load at once: a first load is dominated by compiling.
+      async let image = MLModel.load(
+        contentsOf: compiled(
+          directory.appendingPathComponent(manifest.imageModel), cache: cache, name: "image"),
+        configuration: configuration)
+      async let text = MLModel.load(
+        contentsOf: compiled(
+          directory.appendingPathComponent(manifest.textModel), cache: cache, name: "text"),
+        configuration: configuration)
       return CoreMLEmbeddingModel(
-        manifest: manifest, tokenizer: tokenizer,
-        imageModel: try MLModel(contentsOf: image, configuration: configuration),
-        textModel: try MLModel(contentsOf: text, configuration: configuration))
+        manifest: manifest, tokenizer: tokenizer, imageModel: try await image, textModel: try await text)
     } catch let error as EngineError {
       throw error
     } catch {

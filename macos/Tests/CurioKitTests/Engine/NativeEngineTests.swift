@@ -456,6 +456,25 @@ final class ModelLibraryTests: XCTestCase {
     XCTAssertTrue(models[0].availabilityMessage.contains("convert-models.sh"))
   }
 
+  func testADownloadedSearchModelIsLoadedInTheBackgroundAndAFailedLoadIsHarmless() async throws {
+    let remote = try host("clip-vit-b32")
+    for fails in [false, true] {
+      let warmed = expectation(description: "loaded after download")
+      let engine = NativeEngine(dataRoot: root.appendingPathComponent("data-\(fails)"), remoteModels: remote) {
+        alias in
+        XCTAssertEqual(alias, "clip-vit-b32")
+        warmed.fulfill()
+        if fails { throw EngineError.failed("no GPU") }
+        return ColourModel(alias: alias)
+      }
+
+      let change = try await engine.downloadModel("clip-vit-b32") { _ in }
+
+      XCTAssertTrue(change.installed)
+      await fulfillment(of: [warmed], timeout: 5)
+    }
+  }
+
   func testDownloadVerifiesInstallsAndReportsBytes() async throws {
     let remote = try host("clip-vit-b32")
     let library = library(remote: remote)

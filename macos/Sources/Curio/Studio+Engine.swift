@@ -101,20 +101,30 @@ extension Studio {
   }
 
   enum AutoIndex: Equatable { case start, afterDownload, none }
+  /// Bigger folders wait for the user to choose Index: it can take a long while.
+  static let autoIndexLimit = 5_000
 
-  /// What a newly added album does about its index by itself.
-  static func autoIndex(_ status: IndexStatus, modelInstalled: Bool, downloading: Bool) -> AutoIndex {
-    guard !status.indexed, status.total > 0 else { return .none }
-    if downloading { return .afterDownload }
-    // Without a model and no download running, the banner asks instead.
-    return modelInstalled ? .start : .none
+  /// What a newly added album does about its index by itself. Anything but
+  /// `.start` or `.afterDownload` leaves the usual Index banner to ask.
+  static func autoIndex(
+    _ status: IndexStatus, writable: Bool, modelInstalled: Bool, downloadingModel: Bool, busy: Bool
+  ) -> AutoIndex {
+    // Indexing writes a hidden .curio folder inside the album.
+    guard !status.indexed, status.total > 0, status.total <= autoIndexLimit, writable else { return .none }
+    if modelInstalled { return busy ? .none : .start }
+    return downloadingModel ? .afterDownload : .none
   }
 
   private func autoIndex(_ latest: IndexStatus) async {
+    guard let folder else { return }
     if models.isEmpty { await loadModels() }
-    var downloading = false
-    if case .downloading = activity?.kind { downloading = true }
-    switch Studio.autoIndex(latest, modelInstalled: isInstalled(selectedModel), downloading: downloading) {
+    let decision = Studio.autoIndex(
+      latest, writable: FileManager.default.isWritableFile(atPath: folder.path),
+      modelInstalled: isInstalled(selectedModel),
+      // Only the selected search model's download; the decision model's is not waited for.
+      downloadingModel: activity?.kind == .downloading(modelName: selectedModelName),
+      busy: activity != nil || isPreparingIndex)
+    switch decision {
     case .start: indexFolder()
     case .afterDownload: indexAfterDownload = folder
     case .none: break
@@ -271,6 +281,8 @@ extension Studio {
   }
 
   private func download(_ alias: String) async -> Bool {
+    // The activity carries the model's name, which tells whose download it is.
+    if models.isEmpty { await loadModels() }
     let name = (models + decisionModels).first { $0.alias == alias }?.name ?? alias
     let engine = engine
     let change = await perform(.downloading(modelName: name)) { progress in

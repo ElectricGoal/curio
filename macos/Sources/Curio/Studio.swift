@@ -301,10 +301,16 @@ final class Studio: ObservableObject {
     panel.allowsMultipleSelection = true
     panel.prompt = "Add"
     panel.message = "Choose folders of images to add as albums. Select several to add them at once."
-    guard panel.runModal() == .OK, let first = panel.urls.first else { return }
+    guard panel.runModal() == .OK else { return }
+    addAlbums(panel.urls)
+  }
+
+  /// Adds folders as albums and opens the first; one not already an album may index itself.
+  func addAlbums(_ urls: [URL]) {
+    guard let first = urls.first else { return }
     let firstIsNew = !isAlbum(first)
     // All of them, the first included: in the order chosen, and kept even if a running task stops it opening now.
-    for url in panel.urls {
+    for url in urls {
       updatePreferences { $0.recentFolders = $0.opening(folder: url.standardizedFileURL.path).recentFolders }
     }
     albumFolders = Studio.albums(preferences.recentFolders)
@@ -463,12 +469,9 @@ final class Studio: ObservableObject {
   func handleDrop(_ urls: [URL]) -> Bool {
     let urls = urls.filter(\.isFileURL)  // a dragged web link is not a local image
     let directories = urls.filter(Studio.isDirectory)
-    if let first = directories.first {
+    if !directories.isEmpty {
       // Every dropped folder becomes an album; the first one opens.
-      for url in directories.dropFirst() {
-        updatePreferences { $0.recentFolders = $0.opening(folder: url.standardizedFileURL.path).recentFolders }
-      }
-      open(first)
+      addAlbums(directories)
       return true
     }
     if let image = urls.first(where: LibraryScanner.isImage), folder != nil {

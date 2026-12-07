@@ -40,12 +40,13 @@ struct LibraryView: View {
     if let activity = studio.activity {
       TimelineView(.periodic(from: .now, by: 0.25)) { context in
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-          HStack(spacing: Theme.Space.m) {
-            Text(activity.isCancelling ? "Stopping…" : activity.kind.title).font(.swissTitle)
-            Spacer(minLength: Theme.Space.m)
-            StopActivityButton(activity: activity)
-              .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true))
-          }
+          Text(activity.isCancelling ? "Stopping…" : activity.kind.title).font(.swissTitle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Overlaid, so the panel keeps its height when the button goes at 100%.
+            .overlay(alignment: .trailing) {
+              StopActivityButton(activity: activity)
+                .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true))
+            }
           ProgressRule(value: activity.progress(at: context.date), label: activity.kind.title)
           Text(activity.detail(now: context.date)).font(.swissCaption.monospacedDigit())
             .foregroundStyle(Theme.mutedForeground).lineLimit(1)
@@ -168,6 +169,8 @@ struct LibraryView: View {
       !studio.indexNeedsRebuild, studio.engineProblem == nil
     {
       FlowLayout {
+        // Set apart from the tag chips below, which filter rather than search.
+        Text("Try").font(.swissCaption).foregroundStyle(Theme.mutedForeground).frame(minHeight: 26)
         ForEach(Self.examples, id: \.self) { example in
           Chip(title: example, selected: false, symbol: "magnifyingglass") {
             studio.query = example
@@ -259,15 +262,16 @@ struct LibraryView: View {
         )
         .font(.swissCaption.monospacedDigit()).foregroundStyle(Theme.mutedForeground)
         Button("Show All") { studio.clearSearch() }
-          .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true))
+          .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true)).fixedSize()
         if results.kind == .text {
           Button("Save Search") { studio.saveSearch() }
-            .buttonStyle(SwissButtonStyle(kind: .quiet, compact: true))
+            .buttonStyle(SwissButtonStyle(kind: .quiet, compact: true)).fixedSize()
             .help("Keep this search as a chip above. It updates itself as you add photos.")
         }
         if isIndexing {
-          Text("Partial until indexing finishes").font(.swissCaption).foregroundStyle(Theme.mutedForeground)
-            .lineLimit(1)
+          // Short, so it fits beside the buttons at the smallest window size.
+          Text("Partial results").font(.swissCaption).foregroundStyle(Theme.mutedForeground)
+            .lineLimit(1).fixedSize().help("Results are partial until indexing finishes")
         }
       } else {
         Eyebrow(text: "Collection")
@@ -292,7 +296,7 @@ struct LibraryView: View {
       .frame(width: 96).controlSize(.small)
       .accessibilityLabel("Thumbnail size").help("Thumbnail size")
       Button(studio.hasIndex ? "Update Index" : "Index for Search") { studio.indexFolder() }
-        .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true))
+        .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true)).fixedSize()
         .disabled(studio.activity != nil || studio.isFolderBusy)
         .help("Make new and changed images searchable (⌘U)")
       Menu {

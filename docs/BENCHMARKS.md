@@ -1,31 +1,42 @@
 # Benchmarks
 
-Populate after running Phase 4 of the build plan. Template below.
+Numbers from one run, recorded in [`benchmark-results/swift-engine.json`](benchmark-results/swift-engine.json). Treat them as a rough guide: the sample is small and there is one machine.
 
-## Methodology
+## Setup
 
-- Dataset: 1,200 mixed photos (500 KB – 8 MB), formats {JPEG, PNG, HEIC}
-- Command: `imgsearch index <fixture> --model siglip2-base --batch 16`
-- Cold run: `imgsearch clean <fixture>` before each measurement
-- Memory: `/usr/bin/time -l` peak RSS
-- Latency: `time imgsearch search <fixture> -t "a red car"`
+- **Hardware:** Apple M4, macOS 27.0 (2026-11-14).
+- **Input:** 84 mixed images (photos, screenshots, icons), one of them undecodable, so 83 indexed; 16 text queries.
+- **Scope:** the whole pipeline — decode, resize, embed — through the app's engine (`NativeEngine`: Core ML float16 on the GPU, SQLite index).
+- **First use** is the first run with a model, when macOS prepares it for the GPU. **Later launches** reuse that preparation.
 
-## Results
+## Swift engine (the app)
 
-| Hardware | Cold index | Warm re-scan | Peak RSS | Search latency |
-|---|---|---|---|---|
-| M1 (8 GB) — batch 8 | TBD | TBD | TBD | TBD |
-| M1 Pro (16 GB) | TBD | TBD | TBD | TBD |
-| M2 (16 GB) | TBD | TBD | TBD | TBD |
-| M3 Pro (18 GB) | TBD | TBD | TBD | TBD |
+| Model | Run | Ready after start | Index 83 images | Images/s | Text query | Peak memory |
+|---|---|---|---|---|---|---|
+| MobileCLIP-S4 | first use | 24.8 s | 27.5 s | 31.1 | 8.2 ms | 0.36 GB |
+| MobileCLIP-S4 | later launches | 0.19 s | 2.7 s | 33.0 | 8.0 ms | 0.22 GB |
+| CLIP ViT-B/32 | first use | 8.2 s | 9.2 s | 91.2 | 4.4 ms | 0.25 GB |
+| CLIP ViT-B/32 | later launches | 0.09 s | 0.95 s | 96.7 | 4.2 ms | 0.18 GB |
 
-## Pass criteria
+"Index" includes loading the model; "Images/s" does not.
 
-- 1,000 images indexed in < 120 s on M1 16 GB
-- Peak RSS < 3 GB during indexing
-- Search latency < 100 ms (including model warm-up: excluded)
+## Against the earlier Python backend
 
-## Known bottlenecks
+The same run measured the embedder of the previous backend (PyTorch on MPS, batches of 8), since removed from this repository.
 
-- PIL decode dominates on large JPEGs. Consider threaded prefetch if warranted.
-- First run downloads ~400 MB of model weights; not counted in "cold index".
+| Model | Backend | Ready after start | Images/s | Text query | Peak memory |
+|---|---|---|---|---|---|
+| MobileCLIP-S4 | Swift (later launches) | 0.19 s | 33.0 | 8.0 ms | 0.22 GB |
+| MobileCLIP-S4 | Python | 11.0 s | 22.2 | 34.6 ms | 4.29 GB |
+| CLIP ViT-B/32 | Swift (later launches) | 0.09 s | 96.7 | 4.2 ms | 0.18 GB |
+| CLIP ViT-B/32 | Python | 24.8 s | 117.5 | 10.9 ms | 1.9 GB |
+
+## Agreement with PyTorch (MobileCLIP-S4)
+
+| Comparison | Top-1 agreement | Top-10 overlap | Lowest image cosine |
+|---|---|---|---|
+| Model only, same pixels (float16, GPU) | 16/16 | 1.0 | 0.9995 |
+| End to end | 10/16 | 0.788 | 0.991 (images 64 px or larger) |
+| End to end, same transparency handling | 15/16 | 0.925 | — |
+
+The app draws transparent images on white and applies EXIF rotation; the Python code dropped alpha and ignored rotation. Differences are confined to transparent PNGs and icons under 64 px.

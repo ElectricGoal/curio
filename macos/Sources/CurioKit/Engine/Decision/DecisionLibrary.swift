@@ -122,6 +122,7 @@ public struct DecisionLibrary: Sendable {
     guard entry(alias) != nil else {
       throw EngineError.failed("Unknown model: \(alias)")
     }
+    ModelLibrary.removeLeftovers(of: alias, in: installDirectory, includingStaging: true)
     let directory = installDirectory.appendingPathComponent(alias)
     if FileManager.default.fileExists(atPath: directory.path) {
       try FileManager.default.removeItem(at: directory)

@@ -94,6 +94,7 @@ public struct ModelLibrary: Sendable {
     guard ModelCatalog.entry(alias) != nil else {
       throw EngineError.failed("Unknown model: \(alias)")
     }
+    Self.removeLeftovers(of: alias, in: installDirectory, includingStaging: true)
     let directory = installDirectory.appendingPathComponent(alias)
     if FileManager.default.fileExists(atPath: directory.path) {
       try FileManager.default.removeItem(at: directory)
@@ -116,13 +117,18 @@ public struct ModelLibrary: Sendable {
     let listing: [RemoteFile]
     do {
       try Self.checkCancelled()
-      let (data, _) = try await URLSession.shared.data(
+      let (data, response) = try await URLSession.shared.data(
         from: base.appendingPathComponent(Self.listingName))
+      if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+        throw EngineError.failed(
+          "The download for \(entry.name) is not available right now (the server answered \(http.statusCode)). Try again later."
+        )
+      }
       listing = try JSONDecoder().decode([RemoteFile].self, from: data)
     } catch {
       // A cancelled request surfaces as a network error; report it as what it was.
       try Self.checkCancelled()
-      if error as? EngineError == .cancelled { throw error }
+      if error is EngineError { throw error }
       throw EngineError.failed(
         "Could not reach the download for \(entry.name). Check your internet connection and try again."
       )
@@ -138,6 +144,9 @@ public struct ModelLibrary: Sendable {
   /// Downloads `listing` from `base` into `directory/alias`: every file is
   /// checked against its size and checksum, `accept` has the last word on the
   /// complete set, and only then does it replace what was there.
+  ///
+  /// Verified files are kept in a staging folder until the model is installed,
+  /// so a failed, cancelled or interrupted attempt resumes where it stopped.
   static func download(
     _ listing: [RemoteFile], from base: URL, name: String, alias: String, into directory: URL,
     onProgress: @escaping @Sendable (_ done: Int64, _ total: Int64) -> Void,
@@ -156,12 +165,14 @@ public struct ModelLibrary: Sendable {
 
     let manager = FileManager.default
     try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-    Self.removeLeftovers(of: alias, in: directory)
-    let staging = directory.appendingPathComponent(Self.stagingPrefix(alias) + UUID().uuidString)
-    defer { try? manager.removeItem(at: staging) }
-    var done: Int64 = 0
-    onProgress(0, total)
-    for file in listing {
+    Self.removeLeftovers(of: alias, in: directory, includingStaging: false)
+    let staging = directory.appendingPathComponent(Self.stagingName(alias))
+    try manager.createDirectory(at: staging, withIntermediateDirectories: true)
+    let kept = try Self.keepVerified(listing, in: staging)
+    var done = listing.filter { kept.contains($0.path) }.reduce(Int64(0)) { $0 + $1.size }
+    try Self.checkSpace(needed: total - done, on: directory, name: name)
+    onProgress(done, total)
+    for file in listing where !kept.contains(file.path) {
       try Self.checkCancelled()
       let finished = done
       let temporary = try await FileDownload.fetch(base.appendingPathComponent(file.path)) {
@@ -180,24 +191,79 @@ public struct ModelLibrary: Sendable {
       onProgress(done, total)
     }
     try Self.checkCancelled()
-    try accept(staging)
+    do {
+      try accept(staging)
+    } catch {
+      // The files match their listing but do not make a model: nothing worth keeping.
+      try? manager.removeItem(at: staging)
+      throw error
+    }
     try Self.put(staging, inPlaceOf: directory.appendingPathComponent(alias))
   }
 
-  private static func stagingPrefix(_ alias: String) -> String { ".download-\(alias)-" }
+  private static func stagingName(_ alias: String) -> String { ".download-\(alias)" }
   private static func replacedPrefix(_ alias: String) -> String { ".replaced-\(alias)-" }
 
   private static func checkCancelled() throws {
     if Task.isCancelled { throw EngineError.cancelled }
   }
 
-  /// Clears what a download of this model left behind if the app quit part-way.
-  private static func removeLeftovers(of alias: String, in directory: URL) {
+  /// Clears what earlier downloads of this model left behind: copies set aside
+  /// during a swap, staging folders from older versions of the app (named with
+  /// a UUID), and, when asked, the resumable staging folder.
+  static func removeLeftovers(of alias: String, in directory: URL, includingStaging: Bool) {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+    // Matched exactly, so "d1-2b" never clears what belongs to "d1-2b-4bit".
+    let ofThisModel = { (name: String, prefix: String) in
+      name.hasPrefix(prefix) && UUID(uuidString: String(name.dropFirst(prefix.count))) != nil
+    }
     for name in names
-    where name.hasPrefix(stagingPrefix(alias)) || name.hasPrefix(replacedPrefix(alias)) {
+    where ofThisModel(name, stagingName(alias) + "-") || ofThisModel(name, replacedPrefix(alias))
+      || (includingStaging && name == stagingName(alias))
+    {
       try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
     }
+  }
+
+  /// Keeps the staged files that match `listing` exactly and deletes everything
+  /// else, so a truncated, damaged or no longer listed file is fetched again.
+  /// Returns the listed paths that need no download.
+  private static func keepVerified(_ listing: [RemoteFile], in staging: URL) throws -> Set<String> {
+    let wanted = Dictionary(listing.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+    let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
+    var kept = Set<String>()
+    guard let files = FileManager.default.enumerator(at: staging, includingPropertiesForKeys: keys)
+    else { return kept }
+    let root = staging.resolvingSymlinksInPath().path + "/"
+    for case let url as URL in files {
+      let values = try url.resourceValues(forKeys: Set(keys))
+      if values.isDirectory == true { continue }
+      let path = String(url.resolvingSymlinksInPath().path.dropFirst(root.count))
+      if let file = wanted[path], values.fileSize.map(Int64.init) == file.size,
+        try sha256(of: url) == file.sha256.lowercased()
+      {
+        kept.insert(path)
+      } else {
+        try FileManager.default.removeItem(at: url)
+      }
+    }
+    return kept
+  }
+
+  /// Fails early when the volume cannot hold what is still to download.
+  static func checkSpace(needed: Int64, on directory: URL, name: String, available: Int64? = nil)
+    throws
+  {
+    let margin: Int64 = 200_000_000
+    let free =
+      available
+      ?? (try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+      .volumeAvailableCapacityForImportantUsage
+    guard let free, needed > 0, free < needed + margin else { return }
+    let size = ByteCountFormatter.string(fromByteCount: needed + margin, countStyle: .file)
+    throw EngineError.failed(
+      "There is not enough free space to download \(name): it needs about \(size). Free up some space and try again."
+    )
   }
 
   /// Installs `staging` as `destination`. A copy already there is only given

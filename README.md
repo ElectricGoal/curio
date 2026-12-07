@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/ElectricGoal/curio/main/scripts/ins
 
 This downloads the latest release and installs it to `/Applications` ([install.sh](scripts/install.sh)). Run it again to update; it replaces the app and keeps your settings, models and indexes. To uninstall, move `/Applications/Curio.app` to the Trash.
 
-The app is about a 6.5 MB download and 40 MB installed. On first launch Curio asks which search model to download — **MobileCLIP-S4** (recommended, about 890 MB) or the lighter **CLIP ViT-B/32** (about 300 MB). You can browse right away and choose **Not Now** to download later. A download that is interrupted resumes where it stopped; after that, Curio needs no network.
+The app is about a 7 MB download and 40 MB installed. On first launch Curio asks which search model to download — **MobileCLIP-S4** (recommended, about 890 MB) or the lighter **CLIP ViT-B/32** (about 300 MB). You can browse right away and choose **Not Now** to download later. An interrupted download keeps the files it finished; start it again to continue. After that, Curio needs no network.
 
 <details><summary>Why a script? Installing from the disk image instead</summary>
 
@@ -59,7 +59,7 @@ open /Applications/Curio.app
 - **Clean Up**: gathers screenshots, memes, receipts, blurry and dark shots for you to review and remove in one step.
 - **Filter in steps**: a chain of keep/remove steps by description, with an optional vision model ([Liquid d1-2B](https://huggingface.co/LiquidAI/d1-2B)) that looks at each image when a step has to be right; copy or move the result to a folder.
 - **Auto-tags and saved searches** that stay current as you add photos.
-- **Index once, stay current**: a new album of up to 5,000 images indexes itself; pause, quit or unplug mid-index and nothing is lost; updates read only new or changed files.
+- **Index once, stay current**: once a search model is installed, a new album of up to 5,000 images indexes itself; pause, quit or unplug mid-index and nothing is lost; updates read only new or changed files.
 
 Text searches take about 8 ms and indexing runs at about 33 images a second with MobileCLIP-S4 on an M4 ([benchmarks](docs/BENCHMARKS.md)).
 

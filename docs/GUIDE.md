@@ -44,7 +44,7 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 
 ## Index once, stay current
 
-- A newly added album of up to 5,000 images in a folder Curio can write to indexes itself. A bigger folder waits for you to choose **Index Now**; as the index is kept inside the folder, Curio does not start on its own in one it cannot write to. A panel above the photos shows the progress and the time left, with **Pause**.
+- Once a search model is installed, a newly added album of up to 5,000 images in a folder Curio can write to indexes itself. A bigger folder waits for you to choose **Index Now**; as the index is kept inside the folder, Curio does not start on its own in one it cannot write to. A panel above the photos shows the progress and the time left, with **Pause**.
 
   <img src="images/indexing.jpg" width="640" alt="The progress panel while Curio indexes a new album: 16 of 88 images, a few seconds left">
 
@@ -65,7 +65,7 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 
 ## Private and lightweight
 
-- Everything runs on your Mac's GPU, inside the app: search with Core ML, careful filter steps with MLX. No account; the network is used only to download a model. A download that is cut off resumes where it stopped: files already verified are kept, and only a file that was interrupted starts again.
+- Everything runs on your Mac's GPU, inside the app: search with Core ML, careful filter steps with MLX. No account; the network is used only to download a model. An interrupted download keeps the files it finished; start it again to continue, and only a file that was cut off starts over.
 - Search uses about 0.2–0.4 GB of memory and is ready a fraction of a second after launch.
 - A clean, monochrome style that follows your Mac's light or dark appearance, or stays light or dark if you choose one in **Settings**. Everything is in one window, with no title bar.
 - A footer along the bottom shows the running task with its progress and a Pause button, then the number of images, what is searchable, the model in use, and the gear for Settings.

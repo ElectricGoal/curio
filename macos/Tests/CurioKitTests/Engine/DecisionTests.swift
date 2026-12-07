@@ -461,7 +461,9 @@ final class DecisionLibraryTests: XCTestCase {
       XCTAssertTrue(error.localizedDescription.contains("damaged"), error.localizedDescription)
     }
     XCTAssertNil(library.directory(for: "tiny"))
-    XCTAssertEqual(try? FileManager.default.contentsOfDirectory(atPath: library.installDirectory.path), [])
+    XCTAssertEqual(
+      try? FileManager.default.contentsOfDirectory(atPath: library.installDirectory.path), [".download-tiny"],
+      "only the staging folder, kept so a retry resumes")
   }
 
   func testAModelOfAKindTheAppCannotRunIsNotInstalled() async throws {

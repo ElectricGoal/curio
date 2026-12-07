@@ -549,7 +549,87 @@ final class ModelLibraryTests: XCTestCase {
     }
     XCTAssertFalse(library.models()[1].installed)
     let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: library.installDirectory.path)) ?? []
-    XCTAssertEqual(leftovers, [], "no partial model and no staging folder")
+    XCTAssertEqual(leftovers, [".download-clip-vit-b32"], "no partial model")
+    XCTAssertEqual(ModelLibrary.size(of: staging(library)), 0, "nothing unverified is kept")
+  }
+
+  private func staging(_ library: ModelLibrary) -> URL {
+    library.installDirectory.appendingPathComponent(".download-clip-vit-b32")
+  }
+
+  func testAFailedDownloadResumesWithoutFetchingVerifiedFilesAgain() async throws {
+    let remote = try host("clip-vit-b32")
+    let hosted = remote.appendingPathComponent("clip-vit-b32")
+    let weights = hosted.appendingPathComponent("image.mlpackage/weights.bin")
+    let aside = root.appendingPathComponent("weights.bin")
+    let library = library(remote: remote)
+    // The connection "drops" before the second file.
+    try FileManager.default.moveItem(at: weights, to: aside)
+    do {
+      try await library.install("clip-vit-b32") { _, _ in }
+      XCTFail("expected the missing file to fail the download")
+    } catch {}
+    XCTAssertFalse(library.models()[1].installed)
+
+    // model.json is gone from the host now, so it can only come from staging.
+    try FileManager.default.moveItem(at: aside, to: weights)
+    try FileManager.default.removeItem(at: hosted.appendingPathComponent("model.json"))
+    let reports = Locked<[[Int64]]>([])
+    try await library.install("clip-vit-b32") { done, total in reports.update { $0.append([done, total]) } }
+
+    XCTAssertTrue(library.models()[1].installed)
+    XCTAssertGreaterThan(reports.update { $0 }.first?[0] ?? 0, 0, "the kept file counts as done")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: staging(library).path), "staging is cleared on success")
+  }
+
+  func testATruncatedDamagedOrUnlistedStagedFileIsNotTrusted() async throws {
+    let library = library(remote: try host("clip-vit-b32"))
+    let staged = staging(library)
+    try FileManager.default.createDirectory(
+      at: staged.appendingPathComponent("image.mlpackage"), withIntermediateDirectories: true)
+    try Data(repeating: 7, count: 10).write(to: staged.appendingPathComponent("model.json"))
+    try Data(repeating: 9, count: 50_000).write(to: staged.appendingPathComponent("image.mlpackage/weights.bin"))
+    try Data(repeating: 1, count: 10).write(to: staged.appendingPathComponent("stray.bin"))
+
+    try await library.install("clip-vit-b32") { _, _ in }
+
+    let directory = try XCTUnwrap(library.directory(for: "clip-vit-b32"))
+    XCTAssertEqual(try ModelManifest.load(from: directory).alias, "clip-vit-b32")
+    let weights = try Data(contentsOf: directory.appendingPathComponent("image.mlpackage/weights.bin"))
+    XCTAssertEqual(weights.first, 7, "the damaged copy was fetched again")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("stray.bin").path))
+  }
+
+  func testRemovingAModelClearsItsStagedDownload() async throws {
+    let library = library(remote: try host("clip-vit-b32"))
+    try FileManager.default.createDirectory(at: staging(library), withIntermediateDirectories: true)
+    try library.remove("clip-vit-b32")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: staging(library).path))
+  }
+
+  func testAMissingListingSaysTheDownloadIsNotAvailable() async throws {
+    URLProtocol.registerClass(NotFound.self)
+    defer { URLProtocol.unregisterClass(NotFound.self) }
+    let library = library(remote: URL(string: "curio-test://host/models")!)
+    do {
+      try await library.install("clip-vit-b32") { _, _ in }
+      XCTFail("expected an error")
+    } catch {
+      XCTAssertTrue(error.localizedDescription.contains("not available"), "\(error)")
+      XCTAssertTrue(error.localizedDescription.contains("404"), "\(error)")
+    }
+  }
+
+  func testTooLittleFreeSpaceFailsEarly() throws {
+    let directory = root!
+    XCTAssertThrowsError(
+      try ModelLibrary.checkSpace(needed: 2_000_000_000, on: directory, name: "Big", available: 1_000_000_000)
+    ) { error in
+      XCTAssertTrue(error.localizedDescription.contains("not enough free space"), "\(error)")
+    }
+    XCTAssertNoThrow(
+      try ModelLibrary.checkSpace(needed: 2_000_000_000, on: directory, name: "Big", available: 3_000_000_000))
+    XCTAssertNoThrow(try ModelLibrary.checkSpace(needed: 0, on: directory, name: "Big", available: 0), "nothing left to fetch")
   }
 
   func testListingCannotWriteOutsideTheModelFolder() async throws {
@@ -621,7 +701,7 @@ final class ModelLibraryTests: XCTestCase {
 
   func testAnInterruptedDownloadsLeftoversAreClearedByTheNextOne() async throws {
     let library = library(remote: try host("clip-vit-b32"))
-    let orphan = library.installDirectory.appendingPathComponent(".download-clip-vit-b32-old")
+    let orphan = library.installDirectory.appendingPathComponent(".download-clip-vit-b32-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: orphan, withIntermediateDirectories: true)
     try Data(repeating: 1, count: 10).write(to: orphan.appendingPathComponent("partial"))
 
@@ -683,4 +763,17 @@ final class ModelLibraryTests: XCTestCase {
     }
     XCTAssertTrue(library.models()[1].installed)
   }
+}
+
+/// Answers every request to the curio-test scheme with 404.
+private final class NotFound: URLProtocol {
+  override class func canInit(with request: URLRequest) -> Bool { request.url?.scheme == "curio-test" }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    let response = HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data("Not Found".utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
 }

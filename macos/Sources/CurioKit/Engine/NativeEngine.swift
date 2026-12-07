@@ -87,6 +87,12 @@ public actor NativeEngine: SearchEngine {
 
   var isModelLoaded: Bool { loaded != nil }
 
+  /// No model loaded or loading, and nothing indexing or deciding.
+  var isIdle: Bool {
+    loaded == nil && loading == nil && !isIndexing && loadedDecision == nil
+      && loadingDecision == nil && deciding == 0
+  }
+
   /// The model for `alias`, loading it if needed. `willLoad` runs only when a
   /// load is actually about to start.
   ///
@@ -189,6 +195,15 @@ public actor NativeEngine: SearchEngine {
       try await library.install(alias, onProgress: report)
     }
     forget(alias)
+    if decision == nil, isIdle {
+      // Load it now, so the first index run does not wait for Core ML's first compile.
+      // Only when idle: otherwise it would evict the model the user is working with.
+      // Best effort: a failed or refused load surfaces when the model is next used.
+      Task {
+        guard self.isIdle else { return }
+        _ = try? await self.model(alias)
+      }
+    }
     onProgress(EngineProgress(message, estimate: .done))
     return ModelChange(model: alias, installed: true)
   }

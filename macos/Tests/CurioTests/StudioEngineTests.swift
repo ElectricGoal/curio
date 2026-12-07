@@ -22,6 +22,9 @@ final class FakeEngine: SearchEngine, @unchecked Sendable {
   var statusDelay: Duration?
   /// When set, an index call waits until it is cancelled, like a long real one.
   var indexRunsUntilCancelled = false
+  /// While set, a download waits; it then fails if `downloadFails` is set.
+  var holdDownload = false
+  var downloadFails = false
 
   static let notIndexed = IndexStatus(
     indexed: false, total: 1, count: 0, pending: 1, missing: 0, unreadable: 0, model: nil,
@@ -175,6 +178,11 @@ final class FakeEngine: SearchEngine, @unchecked Sendable {
   func downloadModel(_ alias: String, onProgress: @escaping ProgressHandler) async throws
     -> ModelChange
   {
+    while holdDownload {
+      if Task.isCancelled { throw EngineError.cancelled }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    if downloadFails { throw EngineError.failed("The connection was lost.") }
     modelList = modelList.map { $0.alias == alias ? FakeEngine.model(alias, installed: true) : $0 }
     return ModelChange(model: alias, installed: true)
   }
@@ -406,6 +414,215 @@ final class StudioEngineTests: XCTestCase {
     try await wait("the explanation") { studio.alert != nil }
 
     XCTAssertTrue(studio.alert?.message.contains("Not included") ?? false)
+    XCTAssertEqual(engine.indexCalls.count, 0)
+  }
+
+  // MARK: - Indexing a new album by itself
+
+  func testTheAutoIndexDecision() {
+    func decide(
+      _ status: IndexStatus = FakeEngine.notIndexed, writable: Bool = true, installed: Bool = false,
+      downloading: Bool = false, busy: Bool = false
+    ) -> Studio.AutoIndex {
+      Studio.autoIndex(status, writable: writable, modelInstalled: installed, downloadingModel: downloading, busy: busy)
+    }
+    XCTAssertEqual(decide(installed: true), .start)
+    XCTAssertEqual(decide(installed: true, busy: true), .none, "another task: the banner asks")
+    XCTAssertEqual(decide(downloading: true, busy: true), .afterDownload)
+    XCTAssertEqual(decide(), .none, "no model and no download: the banner asks")
+    XCTAssertEqual(decide(FakeEngine.indexed(), installed: true), .none)
+    XCTAssertEqual(decide(Self.status(images: 0), installed: true), .none)
+    XCTAssertEqual(decide(Self.status(images: Studio.autoIndexLimit), installed: true), .start)
+    XCTAssertEqual(decide(Self.status(images: Studio.autoIndexLimit + 1), installed: true), .none)
+    XCTAssertEqual(decide(writable: false, installed: true), .none)
+    XCTAssertEqual(decide(writable: false, downloading: true), .none)
+  }
+
+  private static func status(images: Int) -> IndexStatus {
+    IndexStatus(
+      indexed: false, total: images, count: 0, pending: images, missing: 0, unreadable: 0, model: nil,
+      modelName: nil, modelAvailable: nil, updatedAt: nil)
+  }
+
+  /// Opens the folder as a new album while a download of `alias` is held, and waits for its status.
+  private func openDuring(download alias: String, studio: Studio) async throws {
+    await studio.loadModels()
+    engine.holdDownload = true
+    studio.downloadModel(alias)
+    try await wait("the download to start") { studio.activity != nil }
+    studio.open(folder)
+    try await wait("index status") { studio.indexStatus != nil }
+    try await Task.sleep(for: .milliseconds(50))
+  }
+
+  func testAnotherModelsDownloadDoesNotHoldANewAlbum() async throws {
+    engine.modelList = [
+      FakeEngine.model("clip-vit-b32", installed: false, available: true, isDefault: true),
+      FakeEngine.model("mobileclip-s4", installed: false, available: true),
+    ]
+    engine.decisionList = [FakeEngine.model("d1-2b", installed: false, isDefault: true)]
+    let studio = try studio(preferences: #"{"model":"clip-vit-b32"}"#)
+    try await openDuring(download: "d1-2b", studio: studio)
+    XCTAssertNil(studio.indexAfterDownload, "the decision model's download is not waited for")
+    engine.holdDownload = false
+    try await wait("the download to end") { studio.activity == nil }
+
+    let other = try self.studio(preferences: #"{"model":"clip-vit-b32"}"#)
+    try FileManager.default.removeItem(at: folder.appendingPathComponent(".prefs.json"))
+    try await openDuring(download: "mobileclip-s4", studio: other)
+    XCTAssertNil(other.indexAfterDownload, "nor another search model's")
+    engine.holdDownload = false
+    try await wait("the download to end") { other.activity == nil }
+    try await Task.sleep(for: .milliseconds(50))
+    XCTAssertEqual(engine.indexCalls.count, 0)
+  }
+
+  func testAnInstalledModelDoesNotQueueBehindAnotherDownload() async throws {
+    engine.decisionList = [FakeEngine.model("d1-2b", installed: false, isDefault: true)]
+    let studio = try studio()
+    try await openDuring(download: "d1-2b", studio: studio)
+    XCTAssertNil(studio.indexAfterDownload)
+    engine.holdDownload = false
+    try await Task.sleep(for: .milliseconds(100))
+    // The download held the app busy, so the banner asks instead of a queue.
+    XCTAssertEqual(engine.indexCalls.count, 0)
+  }
+
+  func testABigFolderIsLeftForTheUserToIndex() async throws {
+    engine.status = .success(Self.status(images: Studio.autoIndexLimit + 1))
+    let studio = try studio()
+    studio.open(folder)
+    try await wait("index status") { studio.indexStatus != nil }
+    try await Task.sleep(for: .milliseconds(100))
+    XCTAssertEqual(engine.indexCalls.count, 0)
+  }
+
+  func testAReadOnlyFolderIsLeftForTheUserToIndex() async throws {
+    let studio = try studio()
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+    addTeardownBlock { [folder] in
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder!.path)
+    }
+    studio.open(folder)
+    try await wait("index status") { studio.indexStatus != nil }
+    try await Task.sleep(for: .milliseconds(100))
+    XCTAssertEqual(engine.indexCalls.count, 0)
+  }
+
+  func testACancelledDownloadDropsTheQueuedIndex() async throws {
+    engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false, available: true, isDefault: true)]
+    let studio = try studio(preferences: #"{"model":"clip-vit-b32"}"#)
+    try await openDuring(download: "clip-vit-b32", studio: studio)
+    XCTAssertNotNil(studio.indexAfterDownload)
+
+    studio.cancelActivity()
+    try await wait("the download to stop") { studio.activity == nil }
+    try await Task.sleep(for: .milliseconds(50))
+    XCTAssertNil(studio.indexAfterDownload)
+    XCTAssertEqual(engine.indexCalls.count, 0)
+  }
+
+  func testSwitchingAlbumsDropsTheQueuedIndex() async throws {
+    engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false, available: true, isDefault: true)]
+    let other = folder.appendingPathComponent("other")
+    try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+    let studio = try studio(preferences: #"{"model":"clip-vit-b32","recentFolders":["\#(other.standardizedFileURL.path)"]}"#)
+    try await openDuring(download: "clip-vit-b32", studio: studio)
+    XCTAssertEqual(studio.indexAfterDownload, folder.standardizedFileURL)
+
+    studio.open(other)  // already an album: it does not queue itself
+    XCTAssertNil(studio.indexAfterDownload)
+    engine.holdDownload = false
+    try await wait("the download to finish") { studio.activity == nil && studio.isInstalled("clip-vit-b32") }
+    try await Task.sleep(for: .milliseconds(100))
+    XCTAssertEqual(engine.indexCalls.count, 0, "neither the first album nor the open one is indexed")
+  }
+
+  func testAddedAlbumsAreSavedInTheOrderChosenEvenWhileATaskRuns() async throws {
+    func album(_ name: String) throws -> URL {
+      let url = folder.appendingPathComponent(name).standardizedFileURL
+      try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+      return url
+    }
+    let (a, b, c, d, e) = (try album("a"), try album("b"), try album("c"), try album("d"), try album("e"))
+    engine.indexRunsUntilCancelled = true
+    let studio = try studio()
+    func saved() -> [String] {
+      PreferencesStore(url: folder.appendingPathComponent(".prefs.json")).load().recentFolders
+    }
+
+    studio.addAlbums([b, a, c])
+    XCTAssertEqual(saved(), [b, a, c].map(\.path))
+    XCTAssertEqual(studio.folder?.path, b.path)
+
+    studio.open(folder)  // a new album with an image: it indexes itself, and the index keeps running
+    try await wait("the index to run") { studio.activity?.kind == .indexing }
+    studio.addAlbums([e, d])
+    XCTAssertEqual(saved(), [b, a, c, folder.standardizedFileURL, e, d].map(\.path), "the first is kept too")
+    XCTAssertEqual(studio.folder, folder.standardizedFileURL, "it does not open while the index runs")
+    studio.cancelActivity()
+    try await wait("the pause") { studio.activity == nil }
+  }
+
+  func testAddingAlbumsIndexesOnlyANewOne() async throws {
+    let studio = try studio()
+    studio.addAlbums([folder])
+    try await wait("the index to finish") { studio.notice?.title == "Index ready" }
+    XCTAssertEqual(engine.indexCalls.count, 1)
+
+    engine.status = .success(FakeEngine.notIndexed)
+    studio.addAlbums([folder])  // already an album
+    try await wait("index status") { studio.indexStatus != nil }
+    try await Task.sleep(for: .milliseconds(100))
+    XCTAssertEqual(engine.indexCalls.count, 1)
+  }
+
+  func testANewAlbumIndexesItselfWhenAModelIsInstalled() async throws {
+    let studio = try studio()
+    studio.open(folder)
+    try await wait("the index to finish") { studio.notice?.title == "Index ready" }
+    XCTAssertEqual(engine.indexCalls.count, 1)
+  }
+
+  func testReopeningAnAlbumDoesNotIndexIt() async throws {
+    let studio = try studio(preferences: #"{"recentFolders":["\#(folder.standardizedFileURL.path)"]}"#)
+    studio.open(folder)
+    try await wait("index status") { studio.indexStatus != nil }
+    try await Task.sleep(for: .milliseconds(100))
+    XCTAssertEqual(engine.indexCalls.count, 0)
+  }
+
+  func testANewAlbumWaitsForTheModelDownloadThenIndexes() async throws {
+    engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false, available: true, isDefault: true)]
+    engine.holdDownload = true
+    let studio = try studio(preferences: #"{"model":"clip-vit-b32"}"#)
+    studio.downloadModel("clip-vit-b32")
+    try await wait("the download to start") { studio.activity != nil }
+
+    studio.open(folder)
+    try await wait("the index to be queued") { studio.indexAfterDownload != nil }
+    XCTAssertEqual(engine.indexCalls.count, 0)
+
+    engine.holdDownload = false
+    try await wait("the index to finish") { studio.notice?.title == "Index ready" }
+    XCTAssertEqual(engine.indexCalls.count, 1)
+  }
+
+  func testAFailedDownloadDropsTheQueuedIndex() async throws {
+    engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false, available: true, isDefault: true)]
+    engine.holdDownload = true
+    engine.downloadFails = true
+    let studio = try studio(preferences: #"{"model":"clip-vit-b32"}"#)
+    studio.downloadModel("clip-vit-b32")
+    try await wait("the download to start") { studio.activity != nil }
+
+    studio.open(folder)
+    try await wait("the index to be queued") { studio.indexAfterDownload != nil }
+    engine.holdDownload = false
+    try await wait("the failure") { studio.alert != nil && studio.activity == nil }
+    try await Task.sleep(for: .milliseconds(100))
+
+    XCTAssertNil(studio.indexAfterDownload)
     XCTAssertEqual(engine.indexCalls.count, 0)
   }
 }

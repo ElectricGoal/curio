@@ -198,6 +198,10 @@ final class Studio: ObservableObject {
   var liveSearch: Task<Void, Never>?
   /// True from the click on Index until the engine task is visible.
   @Published var isPreparingIndex = false
+  /// A newly added album, indexed by itself once its status shows it needs it.
+  var autoIndexCandidate: URL?
+  /// A newly added album waiting for the model download to finish.
+  var indexAfterDownload: URL?
   var isTrashing = false
 
   /// The app as launched. Models, caches and settings live in the source
@@ -297,13 +301,24 @@ final class Studio: ObservableObject {
     panel.allowsMultipleSelection = true
     panel.prompt = "Add"
     panel.message = "Choose folders of images to add as albums. Select several to add them at once."
-    guard panel.runModal() == .OK, let first = panel.urls.first else { return }
+    guard panel.runModal() == .OK else { return }
+    addAlbums(panel.urls)
+  }
+
+  /// Adds folders as albums and opens the first; one not already an album may index itself.
+  func addAlbums(_ urls: [URL]) {
+    guard let first = urls.first else { return }
+    let firstIsNew = !isAlbum(first)
     // All of them, the first included: in the order chosen, and kept even if a running task stops it opening now.
-    for url in panel.urls {
+    for url in urls {
       updatePreferences { $0.recentFolders = $0.opening(folder: url.standardizedFileURL.path).recentFolders }
     }
     albumFolders = Studio.albums(preferences.recentFolders)
-    open(first)
+    open(first, newlyAdded: firstIsNew)
+  }
+
+  private func isAlbum(_ url: URL) -> Bool {
+    albumFolders.contains { $0.standardizedFileURL.path == url.standardizedFileURL.path }
   }
 
   /// Takes an album off the list. The folder and its photos are not touched.
@@ -338,7 +353,8 @@ final class Studio: ObservableObject {
     updatePreferences { $0.folder = nil }
   }
 
-  func open(_ url: URL) {
+  /// `newlyAdded` (worked out from the album list when nil) lets a new album index itself.
+  func open(_ url: URL, newlyAdded: Bool? = nil) {
     let url = url.standardizedFileURL
     guard Studio.isDirectory(url) else {
       // Kept in the list: a drive that is unplugged now may be back later.
@@ -356,6 +372,9 @@ final class Studio: ObservableObject {
     liveSearch?.cancel()
     searchGeneration += 1
     pendingSearch = nil
+    // Only an album added just now indexes itself; reopening one does not.
+    autoIndexCandidate = (newlyAdded ?? !isAlbum(url)) ? url : nil
+    indexAfterDownload = nil
     folder = url
     updatePreferences { $0 = $0.opening(folder: url.path) }
     albumFolders = Studio.albums(preferences.recentFolders)
@@ -450,12 +469,9 @@ final class Studio: ObservableObject {
   func handleDrop(_ urls: [URL]) -> Bool {
     let urls = urls.filter(\.isFileURL)  // a dragged web link is not a local image
     let directories = urls.filter(Studio.isDirectory)
-    if let first = directories.first {
+    if !directories.isEmpty {
       // Every dropped folder becomes an album; the first one opens.
-      for url in directories.dropFirst() {
-        updatePreferences { $0.recentFolders = $0.opening(folder: url.standardizedFileURL.path).recentFolders }
-      }
-      open(first)
+      addAlbums(directories)
       return true
     }
     if let image = urls.first(where: LibraryScanner.isImage), folder != nil {

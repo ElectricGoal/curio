@@ -68,15 +68,8 @@ struct FooterView: View {
         Text(activity.isCancelling ? "Stopping…" : activity.kind.title)
           .foregroundStyle(Theme.foreground).lineLimit(1)
         Text(activity.detail(now: context.date)).lineLimit(1)
-        if activity.kind.canCancel, !activity.isFinished {
-          Button(activity.kind.cancelsCooperatively ? "Pause" : "Cancel") { studio.cancelActivity() }
-            .buttonStyle(.plain).underline().foregroundStyle(Theme.foreground)
-            .disabled(activity.isCancelling)
-            .help(
-              activity.kind.cancelsCooperatively
-                ? "Stop after the current batch. What is finished is kept."
-                : "Stop this task")
-        }
+        StopActivityButton(activity: activity)
+          .buttonStyle(.plain).underline().foregroundStyle(Theme.foreground)
         // What it is working on right now: the least important part, first to go when space is short.
         Text(activity.message).lineLimit(1).truncationMode(.middle).layoutPriority(-1)
       }
@@ -86,6 +79,23 @@ struct FooterView: View {
   private func item(_ symbol: String, _ text: String, help: String) -> some View {
     Label(text, systemImage: symbol).labelStyle(FooterLabelStyle()).help(help)
       .accessibilityElement(children: .combine)
+  }
+}
+
+/// Pause or Cancel for the running task, where it can be stopped.
+struct StopActivityButton: View {
+  let activity: Activity
+  @EnvironmentObject private var studio: Studio
+
+  var body: some View {
+    if activity.kind.canCancel, !activity.isFinished {
+      Button(activity.kind.cancelsCooperatively ? "Pause" : "Cancel") { studio.cancelActivity() }
+        .disabled(activity.isCancelling)
+        .help(
+          activity.kind.cancelsCooperatively
+            ? "Stop after the current batch. What is finished is kept."
+            : "Stop this task")
+    }
   }
 }
 

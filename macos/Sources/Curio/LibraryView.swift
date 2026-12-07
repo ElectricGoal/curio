@@ -9,11 +9,13 @@ struct LibraryView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Space.m) {
+      activityPanel
       if studio.folder == nil {
         welcome
       } else {
         banners
         searchBar
+        exampleSearches
         tagRow
         toolbar
         Hairline()
@@ -29,6 +31,33 @@ struct LibraryView: View {
         "Every image is read again using \(studio.selectedModelName). Your photos are not changed, and the current index is kept if you cancel."
       )
     }
+  }
+
+  // MARK: - Progress
+
+  /// The running task, large enough to notice: banners give way to it.
+  @ViewBuilder private var activityPanel: some View {
+    if let activity = studio.activity {
+      TimelineView(.periodic(from: .now, by: 0.25)) { context in
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+          Text(activity.isCancelling ? "Stopping…" : activity.kind.title).font(.swissTitle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Overlaid, so the panel keeps its height when the button goes at 100%.
+            .overlay(alignment: .trailing) {
+              StopActivityButton(activity: activity)
+                .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true))
+            }
+          ProgressRule(value: activity.progress(at: context.date), label: activity.kind.title)
+          Text(activity.detail(now: context.date)).font(.swissCaption.monospacedDigit())
+            .foregroundStyle(Theme.mutedForeground).lineLimit(1)
+        }
+      }.panel()
+    }
+  }
+
+  /// Whether the open folder's index is being built right now.
+  private var isIndexing: Bool {
+    studio.activity?.kind == .indexing || studio.activity?.kind == .rebuilding
   }
 
   // MARK: - Banners
@@ -132,6 +161,27 @@ struct LibraryView: View {
         lineWidth: searchFocused ? Theme.rule : Theme.hairline))
   }
 
+  private static let examples = ["dog on a sofa", "sunset at the beach", "screenshots", "receipts"]
+
+  /// A few searches to try, until the user types one of their own.
+  @ViewBuilder private var exampleSearches: some View {
+    if studio.query.isEmpty, studio.results == nil, studio.reference == nil, studio.hasIndex,
+      !studio.indexNeedsRebuild, studio.engineProblem == nil
+    {
+      FlowLayout {
+        // Set apart from the tag chips below, which filter rather than search.
+        Text("Try").font(.swissCaption).foregroundStyle(Theme.mutedForeground).frame(minHeight: 26)
+        ForEach(Self.examples, id: \.self) { example in
+          Chip(title: example, selected: false, symbol: "magnifyingglass") {
+            studio.query = example
+            studio.submitSearch()
+          }
+        }
+      }
+      .accessibilityElement(children: .contain).accessibilityLabel("Example searches")
+    }
+  }
+
   /// The image a search by example started from; typing then refines it.
   private func referenceChip(_ reference: ReferenceImage) -> some View {
     HStack(spacing: Theme.Space.xs) {
@@ -212,11 +262,16 @@ struct LibraryView: View {
         )
         .font(.swissCaption.monospacedDigit()).foregroundStyle(Theme.mutedForeground)
         Button("Show All") { studio.clearSearch() }
-          .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true))
+          .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true)).fixedSize()
         if results.kind == .text {
           Button("Save Search") { studio.saveSearch() }
-            .buttonStyle(SwissButtonStyle(kind: .quiet, compact: true))
+            .buttonStyle(SwissButtonStyle(kind: .quiet, compact: true)).fixedSize()
             .help("Keep this search as a chip above. It updates itself as you add photos.")
+        }
+        if isIndexing {
+          // Short, so it fits beside the buttons at the smallest window size.
+          Text("Partial results").font(.swissCaption).foregroundStyle(Theme.mutedForeground)
+            .lineLimit(1).fixedSize().help("Results are partial until indexing finishes")
         }
       } else {
         Eyebrow(text: "Collection")
@@ -241,7 +296,7 @@ struct LibraryView: View {
       .frame(width: 96).controlSize(.small)
       .accessibilityLabel("Thumbnail size").help("Thumbnail size")
       Button(studio.hasIndex ? "Update Index" : "Index for Search") { studio.indexFolder() }
-        .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true))
+        .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true)).fixedSize()
         .disabled(studio.activity != nil || studio.isFolderBusy)
         .help("Make new and changed images searchable (⌘U)")
       Menu {
@@ -273,26 +328,40 @@ struct LibraryView: View {
         title: "Reading your library…",
         message: studio.scanCount > 0 ? "\(Format.images(studio.scanCount)) so far" : "")
     } else if let results = studio.results, !results.isRanked {
-      emptyState(
-        title: "Nothing here yet",
-        message: "Photos matching “\(results.title)” appear here once they are indexed.")
+      if isIndexing {
+        emptyState(
+          title: "Nothing here yet",
+          message: "Photos matching “\(results.title)” appear here as they finish indexing.")
+      } else {
+        emptyState(
+          title: "Nothing here yet",
+          message: "Photos matching “\(results.title)” appear here once they are indexed.",
+          action: ("Index Now", { studio.indexFolder() }))
+      }
     } else if studio.results != nil {
       emptyState(
         title: "No matches",
-        message: "Try describing the scene, colours or subject differently.")
+        message: "Try describing the scene, colours or subject differently.",
+        action: ("Clear Search", { studio.clearSearch() }))
     } else {
       emptyState(
         title: "No images in this folder",
-        message: "Curio shows JPEG, PNG, HEIC, WebP, TIFF, BMP and GIF files, including those in subfolders.")
+        message: "Curio shows JPEG, PNG, HEIC, WebP, TIFF, BMP and GIF files, including those in subfolders.",
+        action: ("Add Album…", studio.chooseFolder))
     }
   }
 
-  /// Set flush left on the page margin, like everything else.
-  private func emptyState(title: String, message: String) -> some View {
+  /// Set flush left on the page margin, like everything else, with one next step.
+  private func emptyState(
+    title: String, message: String, action: (label: String, run: () -> Void)? = nil
+  ) -> some View {
     VStack(alignment: .leading, spacing: Theme.Space.s) {
       Text(title).font(.swissHeading)
       Text(message).font(.swissBody).foregroundStyle(Theme.mutedForeground)
         .frame(maxWidth: 440, alignment: .leading)
+      if let action {
+        Button(action.label, action: action.run).buttonStyle(.swiss).padding(.top, Theme.Space.s)
+      }
     }
     .padding(.top, Theme.Space.l)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

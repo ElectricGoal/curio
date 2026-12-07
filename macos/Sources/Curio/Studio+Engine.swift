@@ -81,6 +81,11 @@ extension Studio {
         guard generation == folderGeneration else { return }
         indexStatus = latest
         if status.hasPrefix("Checking the index") { status = Format.images(library.count) }
+        if autoIndexCandidate == folder {
+          autoIndexCandidate = nil
+          await autoIndex(latest)
+          guard generation == folderGeneration else { return }
+        }
         if preparingSearch, latest.indexed, !latest.needsRebuild { await prepareSearch(in: folder) }
         guard generation == folderGeneration else { return }
         refreshCurationIfStale()
@@ -92,6 +97,37 @@ extension Studio {
         engineProblem = EngineDiagnosis.message(for: error)
         status = "Search is unavailable"
       }
+    }
+  }
+
+  enum AutoIndex: Equatable { case start, afterDownload, none }
+  /// Bigger folders wait for the user to choose Index: it can take a long while.
+  static let autoIndexLimit = 5_000
+
+  /// What a newly added album does about its index by itself. Anything but
+  /// `.start` or `.afterDownload` leaves the usual Index banner to ask.
+  static func autoIndex(
+    _ status: IndexStatus, writable: Bool, modelInstalled: Bool, downloadingModel: Bool, busy: Bool
+  ) -> AutoIndex {
+    // Indexing writes a hidden .curio folder inside the album.
+    guard !status.indexed, status.total > 0, status.total <= autoIndexLimit, writable else { return .none }
+    if modelInstalled { return busy ? .none : .start }
+    return downloadingModel ? .afterDownload : .none
+  }
+
+  private func autoIndex(_ latest: IndexStatus) async {
+    guard let folder else { return }
+    if models.isEmpty { await loadModels() }
+    let decision = Studio.autoIndex(
+      latest, writable: FileManager.default.isWritableFile(atPath: folder.path),
+      modelInstalled: isInstalled(selectedModel),
+      // Only the selected search model's download; the decision model's is not waited for.
+      downloadingModel: activity?.kind == .downloading(modelName: selectedModelName),
+      busy: activity != nil || isPreparingIndex)
+    switch decision {
+    case .start: indexFolder()
+    case .afterDownload: indexAfterDownload = folder
+    case .none: break
     }
   }
 
@@ -245,6 +281,8 @@ extension Studio {
   }
 
   private func download(_ alias: String) async -> Bool {
+    // The activity carries the model's name, which tells whose download it is.
+    if models.isEmpty { await loadModels() }
     let name = (models + decisionModels).first { $0.alias == alias }?.name ?? alias
     let engine = engine
     let change = await perform(.downloading(modelName: name)) { progress in
@@ -252,6 +290,11 @@ extension Studio {
     }
     await loadModels()
     if change != nil { status = "\(name) is ready" }
+    // A failed or cancelled download drops the queued index.
+    if let queued = indexAfterDownload {
+      indexAfterDownload = nil
+      if change != nil, queued == folder { indexFolder() }
+    }
     return change != nil
   }
 }

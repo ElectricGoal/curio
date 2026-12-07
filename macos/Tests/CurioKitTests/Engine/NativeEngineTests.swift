@@ -711,6 +711,52 @@ final class ModelLibraryTests: XCTestCase {
     XCTAssertEqual(contents, ["clip-vit-b32"])
   }
 
+  func testAStagingFolderMissingAListedFileIsNotInstalled() async throws {
+    try await library(remote: try host("clip-vit-b32")).install("clip-vit-b32") { _, _ in }
+    let library = library(remote: try host("clip-vit-b32", weights: 9))
+    let weights = staging(library).appendingPathComponent("image.mlpackage/weights.bin")
+
+    do {
+      // Another copy of the app clears a staged file after it was verified.
+      try await library.install("clip-vit-b32") { done, total in
+        if done == total { try? FileManager.default.removeItem(at: weights) }
+      }
+      XCTFail("expected the incomplete set to be rejected")
+    } catch {
+      XCTAssertTrue(error.localizedDescription.contains("damaged"), "\(error)")
+    }
+    let directory = try XCTUnwrap(library.directory(for: "clip-vit-b32"))
+    let installed = try Data(contentsOf: directory.appendingPathComponent("image.mlpackage/weights.bin"))
+    XCTAssertEqual(installed.first, 7, "the complete model stays")
+  }
+
+  func testAStagedDownloadUntouchedForTwoWeeksIsCleared() throws {
+    let library = library()
+    let manager = FileManager.default
+    let old = Date().addingTimeInterval(-ModelLibrary.stagingKeptFor - 60)
+    func stage(_ name: String, fileIsRecent: Bool) throws -> URL {
+      let folder = library.installDirectory.appendingPathComponent(name)
+      let nested = folder.appendingPathComponent("image.mlpackage")
+      try manager.createDirectory(at: nested, withIntermediateDirectories: true)
+      let file = nested.appendingPathComponent("weights.bin")
+      try Data(repeating: 1, count: 10).write(to: file)
+      for url in [folder, nested] + (fileIsRecent ? [] : [file]) {
+        try manager.setAttributes([.modificationDate: old], ofItemAtPath: url.path)
+      }
+      return folder
+    }
+    let stale = try stage(".download-clip-vit-b32", fileIsRecent: false)
+    let stillArriving = try stage(".download-mobileclip-s4", fileIsRecent: true)
+    let fresh = library.installDirectory.appendingPathComponent(".download-other")
+    try manager.createDirectory(at: fresh, withIntermediateDirectories: true)
+
+    _ = library.models()
+
+    XCTAssertFalse(manager.fileExists(atPath: stale.path))
+    XCTAssertTrue(manager.fileExists(atPath: stillArriving.path), "a file inside counts as a change")
+    XCTAssertTrue(manager.fileExists(atPath: fresh.path))
+  }
+
   func testAManifestWithImpossibleValuesIsRejected() throws {
     let encoder = JSONEncoder()
     encoder.keyEncodingStrategy = .convertToSnakeCase

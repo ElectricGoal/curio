@@ -366,7 +366,9 @@ final class DecisionLibraryTests: XCTestCase {
     """
 
   /// A tiny stand-in for the published model, served from a folder.
-  private func library(settings: String = DecisionLibraryTests.settings, damaged: Bool = false) throws
+  private func library(
+    settings: String = DecisionLibraryTests.settings, damaged: Bool = false, alias: String = "tiny"
+  ) throws
     -> DecisionLibrary
   {
     let source = root.appendingPathComponent("source")
@@ -386,7 +388,7 @@ final class DecisionLibraryTests: XCTestCase {
             ? String(repeating: "0", count: 64) : try ModelLibrary.sha256(of: url)))
     }
     let entry = DecisionCatalog.Entry(
-      alias: "tiny", name: "Tiny", summary: "", source: source, files: files)
+      alias: alias, name: "Tiny", summary: "", source: source, files: files)
     return DecisionLibrary(installDirectory: root.appendingPathComponent("installed"), catalog: [entry])
   }
 
@@ -450,6 +452,22 @@ final class DecisionLibraryTests: XCTestCase {
     XCTAssertGreaterThan(library.models().first?.size ?? 0, 40_000)
     try library.remove("tiny")
     XCTAssertNil(library.directory(for: "tiny"))
+  }
+
+  func testAModelNamedAsAPrefixLeavesTheLongerOnesFilesAlone() async throws {
+    let library = try library(alias: "d1-2b")
+    let manager = FileManager.default
+    let others = [".download-d1-2b-4bit", ".download-d1-2b-4bit-" + UUID().uuidString, "d1-2b-4bit"]
+    for name in others {
+      try manager.createDirectory(
+        at: library.installDirectory.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
+
+    try await library.install("d1-2b") { _, _ in }
+    try library.remove("d1-2b")
+
+    XCTAssertEqual(
+      Set(try manager.contentsOfDirectory(atPath: library.installDirectory.path)), Set(others))
   }
 
   func testADamagedDownloadInstallsNothing() async throws {

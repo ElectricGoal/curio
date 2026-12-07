@@ -17,7 +17,8 @@ APP="$DESTINATION/Curio.app"
 fail() { echo "install.sh: $*" >&2; exit 1; }
 
 [[ "$(uname -s)" == Darwin ]] || fail "Curio runs on macOS only."
-[[ "$(uname -m)" == arm64 ]] || fail "Curio needs an Apple Silicon Mac."
+# Not `uname -m`: a Terminal running under Rosetta reports x86_64 on Apple Silicon.
+[[ "$(sysctl -in hw.optional.arm64)" == 1 ]] || fail "Curio needs an Apple Silicon Mac."
 [[ -w "$DESTINATION" ]] || fail "cannot write to $DESTINATION; run as an administrator, or set CURIO_APPLICATIONS."
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/curio-install.XXXXXX")"
@@ -29,8 +30,10 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ $# -ge 1 ]]; then
-  image="$1"
-  [[ -f "$image" ]] || fail "no such disk image: $image"
+  [[ -f "$1" ]] || fail "no such disk image: $1"
+  # A copy, because an image already open in Finder cannot be attached a second time.
+  image="$work/${1##*/}"
+  cp "$1" "$image"
 else
   echo "Finding the latest release of Curio…"
   status="$(curl -sSL -o "$work/release.json" -w '%{http_code}' \
@@ -49,8 +52,8 @@ fi
 # A private mount point: no Finder window, and no guessing the volume's name.
 mkdir "$mount"
 hdiutil attach "$image" -nobrowse -readonly -noautoopen -mountpoint "$mount" -quiet \
-  || fail "could not open $image; it may be damaged, so download it again."
-[[ -d "$mount/Curio.app" ]] || fail "$image does not contain Curio.app."
+  || fail "could not open ${image##*/}; it may be damaged, so download it again."
+[[ -d "$mount/Curio.app" ]] || fail "${image##*/} does not contain Curio.app."
 
 if pgrep -x Curio >/dev/null; then
   echo "Quitting Curio…"
@@ -60,11 +63,17 @@ if pgrep -x Curio >/dev/null; then
 fi
 
 echo "Installing to ${APP}…"
-# Copied beside the old app, then swapped in, so a failed copy leaves it intact.
-rm -rf "$DESTINATION/.Curio.app.installing"  # left by an interrupted install
-ditto "$mount/Curio.app" "$DESTINATION/.Curio.app.installing"
-rm -rf "$APP"
-mv "$DESTINATION/.Curio.app.installing" "$APP"
+# Copied beside the old app, then swapped in by renaming, so a failed copy or
+# an old app that cannot be deleted (owned by another user) leaves it intact.
+new="$DESTINATION/.Curio.app.installing"
+old="$DESTINATION/.Curio.app.replaced-$$"
+rm -rf "$new"  # left by an interrupted install
+ditto "$mount/Curio.app" "$new"
+if [[ -e "$APP" ]]; then
+  mv "$APP" "$old" || { rm -rf "$new"; fail "could not replace $APP; move it to the Trash, then run this again."; }
+fi
+mv "$new" "$APP"
+rm -rf "$old" 2>/dev/null || echo "install.sh: the previous version is left in $old; move it to the Trash." >&2
 # The "downloaded from the internet" mark is what makes macOS refuse to open it.
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
 

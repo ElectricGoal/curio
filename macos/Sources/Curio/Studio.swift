@@ -298,7 +298,8 @@ final class Studio: ObservableObject {
     panel.prompt = "Add"
     panel.message = "Choose folders of images to add as albums. Select several to add them at once."
     guard panel.runModal() == .OK, let first = panel.urls.first else { return }
-    for url in panel.urls.dropFirst() {
+    // All of them, the first included: in the order chosen, and kept even if a running task stops it opening now.
+    for url in panel.urls {
       updatePreferences { $0.recentFolders = $0.opening(folder: url.standardizedFileURL.path).recentFolders }
     }
     albumFolders = Studio.albums(preferences.recentFolders)

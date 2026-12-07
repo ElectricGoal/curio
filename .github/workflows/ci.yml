@@ -25,5 +25,10 @@ jobs:
       - name: Run the tests
         run: |
           source scripts/env.sh
-          bash scripts/build-mlx-shaders.sh  # the MLX tests load mlx.metallib, as in scripts/check.sh
-          swift test --package-path macos
+          bash scripts/build-mlx-shaders.sh
+          swift build --package-path macos --build-tests
+          # MLX also looks for Resources/mlx.metallib beside the binary that links it (here,
+          # each test bundle's); the app's own lookup does not, so its tests are unaffected.
+          find macos/.build -path '*.xctest/Contents/MacOS' -type d \
+            -exec mkdir -p {}/Resources \; -exec cp macos/.build/mlx.metallib {}/Resources/ \;
+          swift test --package-path macos --skip-build

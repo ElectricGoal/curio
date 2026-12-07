@@ -505,6 +505,26 @@ final class ModelLibraryTests: XCTestCase {
     XCTAssertEqual(loads.update { $0 }, ["clip-vit-b32", "clip-vit-b32"])
   }
 
+  /// The app indexes a newly added album the moment the download it waited for ends:
+  /// the index must share the warm-up's load, not fail or load the model twice.
+  func testAnIndexStartedRightAfterTheDownloadSharesTheWarmUp() async throws {
+    let (engine, loads) = try warmingEngine("queued")
+    let photos = root.appendingPathComponent("queued-photos")
+    try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+    for (index, colour) in [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)].enumerated() {
+      try EmbeddingModelTests.writePNG(
+        to: photos.appendingPathComponent("\(index).png"), width: 32, height: 24,
+        red: colour.0, green: colour.1, blue: colour.2)
+    }
+
+    _ = try await engine.downloadModel("clip-vit-b32") { _ in }
+    let response = try await engine.index(folder: photos, model: "clip-vit-b32", rebuild: false, expected: 3) { _ in }
+
+    XCTAssertEqual(response.count, 3)
+    try await settle(engine)
+    XCTAssertEqual(loads.update { $0 }, ["clip-vit-b32"], "one load, shared by the warm-up and the index")
+  }
+
   func testADownloadWhileAnotherModelIsLoadedDoesNotWarmIt() async throws {
     let (engine, loads) = try warmingEngine("busy")
     _ = try await engine.model("mobileclip-s4")

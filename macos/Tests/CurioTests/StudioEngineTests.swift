@@ -538,6 +538,32 @@ final class StudioEngineTests: XCTestCase {
     XCTAssertEqual(engine.indexCalls.count, 0, "neither the first album nor the open one is indexed")
   }
 
+  func testAddedAlbumsAreSavedInTheOrderChosenEvenWhileATaskRuns() async throws {
+    func album(_ name: String) throws -> URL {
+      let url = folder.appendingPathComponent(name).standardizedFileURL
+      try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+      return url
+    }
+    let (a, b, c, d, e) = (try album("a"), try album("b"), try album("c"), try album("d"), try album("e"))
+    engine.indexRunsUntilCancelled = true
+    let studio = try studio()
+    func saved() -> [String] {
+      PreferencesStore(url: folder.appendingPathComponent(".prefs.json")).load().recentFolders
+    }
+
+    studio.addAlbums([b, a, c])
+    XCTAssertEqual(saved(), [b, a, c].map(\.path))
+    XCTAssertEqual(studio.folder?.path, b.path)
+
+    studio.open(folder)  // a new album with an image: it indexes itself, and the index keeps running
+    try await wait("the index to run") { studio.activity?.kind == .indexing }
+    studio.addAlbums([e, d])
+    XCTAssertEqual(saved(), [b, a, c, folder.standardizedFileURL, e, d].map(\.path), "the first is kept too")
+    XCTAssertEqual(studio.folder, folder.standardizedFileURL, "it does not open while the index runs")
+    studio.cancelActivity()
+    try await wait("the pause") { studio.activity == nil }
+  }
+
   func testAddingAlbumsIndexesOnlyANewOne() async throws {
     let studio = try studio()
     studio.addAlbums([folder])

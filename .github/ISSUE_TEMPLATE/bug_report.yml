@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in Curio does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add a folder of …
+        2. Search for …
+  - type: input
+    id: version
+    attributes:
+      label: Curio version
+      description: Curio › About Curio.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac
+      placeholder: macOS 26.1, MacBook Air M2 16 GB
+    validations:
+      required: true
+  - type: dropdown
+    id: model
+    attributes:
+      label: Search model
+      options: [MobileCLIP-S4, CLIP ViT-B/32, None downloaded, Not sure]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or logs
+      description: Anything that helps. Leave out photos you would rather not share.

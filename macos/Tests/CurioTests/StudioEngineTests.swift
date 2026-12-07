@@ -22,6 +22,9 @@ final class FakeEngine: SearchEngine, @unchecked Sendable {
   var statusDelay: Duration?
   /// When set, an index call waits until it is cancelled, like a long real one.
   var indexRunsUntilCancelled = false
+  /// While set, a download waits; it then fails if `downloadFails` is set.
+  var holdDownload = false
+  var downloadFails = false
 
   static let notIndexed = IndexStatus(
     indexed: false, total: 1, count: 0, pending: 1, missing: 0, unreadable: 0, model: nil,
@@ -175,6 +178,8 @@ final class FakeEngine: SearchEngine, @unchecked Sendable {
   func downloadModel(_ alias: String, onProgress: @escaping ProgressHandler) async throws
     -> ModelChange
   {
+    while holdDownload { try? await Task.sleep(for: .milliseconds(10)) }
+    if downloadFails { throw EngineError.failed("The connection was lost.") }
     modelList = modelList.map { $0.alias == alias ? FakeEngine.model(alias, installed: true) : $0 }
     return ModelChange(model: alias, installed: true)
   }
@@ -406,6 +411,69 @@ final class StudioEngineTests: XCTestCase {
     try await wait("the explanation") { studio.alert != nil }
 
     XCTAssertTrue(studio.alert?.message.contains("Not included") ?? false)
+    XCTAssertEqual(engine.indexCalls.count, 0)
+  }
+
+  // MARK: - Indexing a new album by itself
+
+  func testTheAutoIndexDecision() {
+    let notIndexed = FakeEngine.notIndexed
+    XCTAssertEqual(Studio.autoIndex(notIndexed, modelInstalled: true, downloading: false), .start)
+    XCTAssertEqual(Studio.autoIndex(notIndexed, modelInstalled: false, downloading: true), .afterDownload)
+    XCTAssertEqual(Studio.autoIndex(notIndexed, modelInstalled: false, downloading: false), .none, "the banner asks")
+    XCTAssertEqual(Studio.autoIndex(FakeEngine.indexed(), modelInstalled: true, downloading: false), .none)
+    let empty = IndexStatus(
+      indexed: false, total: 0, count: 0, pending: 0, missing: 0, unreadable: 0, model: nil,
+      modelName: nil, modelAvailable: nil, updatedAt: nil)
+    XCTAssertEqual(Studio.autoIndex(empty, modelInstalled: true, downloading: false), .none)
+  }
+
+  func testANewAlbumIndexesItselfWhenAModelIsInstalled() async throws {
+    let studio = try studio()
+    studio.open(folder)
+    try await wait("the index to finish") { studio.notice?.title == "Index ready" }
+    XCTAssertEqual(engine.indexCalls.count, 1)
+  }
+
+  func testReopeningAnAlbumDoesNotIndexIt() async throws {
+    let studio = try studio(preferences: #"{"recentFolders":["\#(folder.standardizedFileURL.path)"]}"#)
+    studio.open(folder)
+    try await wait("index status") { studio.indexStatus != nil }
+    try await Task.sleep(for: .milliseconds(100))
+    XCTAssertEqual(engine.indexCalls.count, 0)
+  }
+
+  func testANewAlbumWaitsForTheModelDownloadThenIndexes() async throws {
+    engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false, available: true, isDefault: true)]
+    engine.holdDownload = true
+    let studio = try studio(preferences: #"{"model":"clip-vit-b32"}"#)
+    studio.downloadModel("clip-vit-b32")
+    try await wait("the download to start") { studio.activity != nil }
+
+    studio.open(folder)
+    try await wait("the index to be queued") { studio.indexAfterDownload != nil }
+    XCTAssertEqual(engine.indexCalls.count, 0)
+
+    engine.holdDownload = false
+    try await wait("the index to finish") { studio.notice?.title == "Index ready" }
+    XCTAssertEqual(engine.indexCalls.count, 1)
+  }
+
+  func testAFailedDownloadDropsTheQueuedIndex() async throws {
+    engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false, available: true, isDefault: true)]
+    engine.holdDownload = true
+    engine.downloadFails = true
+    let studio = try studio(preferences: #"{"model":"clip-vit-b32"}"#)
+    studio.downloadModel("clip-vit-b32")
+    try await wait("the download to start") { studio.activity != nil }
+
+    studio.open(folder)
+    try await wait("the index to be queued") { studio.indexAfterDownload != nil }
+    engine.holdDownload = false
+    try await wait("the failure") { studio.alert != nil && studio.activity == nil }
+    try await Task.sleep(for: .milliseconds(100))
+
+    XCTAssertNil(studio.indexAfterDownload)
     XCTAssertEqual(engine.indexCalls.count, 0)
   }
 }

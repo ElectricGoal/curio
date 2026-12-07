@@ -198,6 +198,10 @@ final class Studio: ObservableObject {
   var liveSearch: Task<Void, Never>?
   /// True from the click on Index until the engine task is visible.
   @Published var isPreparingIndex = false
+  /// A newly added album, indexed by itself once its status shows it needs it.
+  var autoIndexCandidate: URL?
+  /// A newly added album waiting for the model download to finish.
+  var indexAfterDownload: URL?
   var isTrashing = false
 
   /// The app as launched. Models, caches and settings live in the source
@@ -356,6 +360,10 @@ final class Studio: ObservableObject {
     liveSearch?.cancel()
     searchGeneration += 1
     pendingSearch = nil
+    // Only an album added just now indexes itself; reopening one does not.
+    let isNew = !albumFolders.contains { $0.standardizedFileURL.path == url.path }
+    autoIndexCandidate = isNew ? url : nil
+    indexAfterDownload = nil
     folder = url
     updatePreferences { $0 = $0.opening(folder: url.path) }
     albumFolders = Studio.albums(preferences.recentFolders)

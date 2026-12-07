@@ -81,6 +81,11 @@ extension Studio {
         guard generation == folderGeneration else { return }
         indexStatus = latest
         if status.hasPrefix("Checking the index") { status = Format.images(library.count) }
+        if autoIndexCandidate == folder {
+          autoIndexCandidate = nil
+          await autoIndex(latest)
+          guard generation == folderGeneration else { return }
+        }
         if preparingSearch, latest.indexed, !latest.needsRebuild { await prepareSearch(in: folder) }
         guard generation == folderGeneration else { return }
         refreshCurationIfStale()
@@ -92,6 +97,27 @@ extension Studio {
         engineProblem = EngineDiagnosis.message(for: error)
         status = "Search is unavailable"
       }
+    }
+  }
+
+  enum AutoIndex: Equatable { case start, afterDownload, none }
+
+  /// What a newly added album does about its index by itself.
+  static func autoIndex(_ status: IndexStatus, modelInstalled: Bool, downloading: Bool) -> AutoIndex {
+    guard !status.indexed, status.total > 0 else { return .none }
+    if downloading { return .afterDownload }
+    // Without a model and no download running, the banner asks instead.
+    return modelInstalled ? .start : .none
+  }
+
+  private func autoIndex(_ latest: IndexStatus) async {
+    if models.isEmpty { await loadModels() }
+    var downloading = false
+    if case .downloading = activity?.kind { downloading = true }
+    switch Studio.autoIndex(latest, modelInstalled: isInstalled(selectedModel), downloading: downloading) {
+    case .start: indexFolder()
+    case .afterDownload: indexAfterDownload = folder
+    case .none: break
     }
   }
 
@@ -252,6 +278,11 @@ extension Studio {
     }
     await loadModels()
     if change != nil { status = "\(name) is ready" }
+    // A failed or cancelled download drops the queued index.
+    if let queued = indexAfterDownload {
+      indexAfterDownload = nil
+      if change != nil, queued == folder { indexFolder() }
+    }
     return change != nil
   }
 }

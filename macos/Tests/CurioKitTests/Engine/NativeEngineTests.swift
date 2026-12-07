@@ -456,23 +456,66 @@ final class ModelLibraryTests: XCTestCase {
     XCTAssertTrue(models[0].availabilityMessage.contains("convert-models.sh"))
   }
 
-  func testADownloadedSearchModelIsLoadedInTheBackgroundAndAFailedLoadIsHarmless() async throws {
-    let remote = try host("clip-vit-b32")
-    for fails in [false, true] {
-      let warmed = expectation(description: "loaded after download")
-      let engine = NativeEngine(dataRoot: root.appendingPathComponent("data-\(fails)"), remoteModels: remote) {
-        alias in
-        XCTAssertEqual(alias, "clip-vit-b32")
-        warmed.fulfill()
-        if fails { throw EngineError.failed("no GPU") }
-        return ColourModel(alias: alias)
-      }
-
-      let change = try await engine.downloadModel("clip-vit-b32") { _ in }
-
-      XCTAssertTrue(change.installed)
-      await fulfillment(of: [warmed], timeout: 5)
+  /// An engine downloading from a local host whose loader records each load;
+  /// the first `failing` loads throw.
+  private func warmingEngine(_ name: String, failing: Int = 0) throws -> (NativeEngine, Locked<[String]>) {
+    let loads = Locked<[String]>([])
+    let engine = NativeEngine(dataRoot: root.appendingPathComponent(name), remoteModels: try host("clip-vit-b32")) {
+      alias in
+      let count = loads.update { $0.append(alias); return $0.count }
+      if count <= failing { throw EngineError.failed("no GPU") }
+      return ColourModel(alias: alias)
     }
+    return (engine, loads)
+  }
+
+  /// Waits until no load is under way.
+  private func settle(_ engine: NativeEngine) async throws {
+    for _ in 0..<500 where await engine.loading != nil { try await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  private func waitForLoad(_ loads: Locked<[String]>) async throws {
+    for _ in 0..<500 where loads.update({ $0 }).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  func testADownloadedSearchModelIsLoadedInTheBackground() async throws {
+    let (engine, loads) = try warmingEngine("warm")
+
+    let change = try await engine.downloadModel("clip-vit-b32") { _ in }
+
+    XCTAssertTrue(change.installed)
+    try await waitForLoad(loads)
+    try await settle(engine)
+    let loaded = await engine.loaded?.alias
+    XCTAssertEqual(loaded, "clip-vit-b32")
+    _ = try await engine.model("clip-vit-b32")
+    XCTAssertEqual(loads.update { $0 }, ["clip-vit-b32"], "the warm-up's load is reused")
+  }
+
+  func testAFailedWarmUpDoesNotFailTheDownloadOrLaterLoads() async throws {
+    let (engine, loads) = try warmingEngine("cold", failing: 1)
+
+    let change = try await engine.downloadModel("clip-vit-b32") { _ in }
+
+    XCTAssertTrue(change.installed)
+    try await waitForLoad(loads)
+    try await settle(engine)
+    let model = try await engine.model("clip-vit-b32")
+    XCTAssertEqual(model.manifest.alias, "clip-vit-b32")
+    XCTAssertEqual(loads.update { $0 }, ["clip-vit-b32", "clip-vit-b32"])
+  }
+
+  func testADownloadWhileAnotherModelIsLoadedDoesNotWarmIt() async throws {
+    let (engine, loads) = try warmingEngine("busy")
+    _ = try await engine.model("mobileclip-s4")
+
+    _ = try await engine.downloadModel("clip-vit-b32") { _ in }
+
+    try await Task.sleep(for: .milliseconds(200))
+    try await settle(engine)
+    XCTAssertEqual(loads.update { $0 }, ["mobileclip-s4"])
+    let loaded = await engine.loaded?.alias
+    XCTAssertEqual(loaded, "mobileclip-s4")
   }
 
   func testDownloadVerifiesInstallsAndReportsBytes() async throws {

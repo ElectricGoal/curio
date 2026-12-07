@@ -108,7 +108,8 @@ public struct DecisionLibrary: Sendable {
   }
 
   public func models() -> [ModelInfo] {
-    catalog.map { entry in
+    ModelLibrary.removeStaleStaging(in: installDirectory)
+    return catalog.map { entry in
       ModelInfo(
         alias: entry.alias, id: entry.alias, name: entry.name, family: "mlx",
         summary: entry.summary, isDefault: entry.alias == DecisionCatalog.defaultAlias,

@@ -34,6 +34,8 @@ public struct ModelLibrary: Sendable {
   static let listingName = "files.json"
   /// Larger than any model this app offers; a listing claiming more is not believed.
   static let largestDownload: Int64 = 20_000_000_000
+  /// A staged download nobody has touched for this long is given up and cleared.
+  static let stagingKeptFor: TimeInterval = 14 * 24 * 60 * 60
 
   /// One file of a hosted model, as listed in its `files.json`.
   struct RemoteFile: Decodable {
@@ -71,7 +73,8 @@ public struct ModelLibrary: Sendable {
   }
 
   public func models() -> [ModelInfo] {
-    ModelCatalog.entries.map { entry in
+    Self.removeStaleStaging(in: installDirectory)
+    return ModelCatalog.entries.map { entry in
       let directory = directory(for: entry.alias)
       let obtainable = directory != nil || remote != nil
       return ModelInfo(
@@ -168,6 +171,8 @@ public struct ModelLibrary: Sendable {
     Self.removeLeftovers(of: alias, in: directory, includingStaging: false)
     let staging = directory.appendingPathComponent(Self.stagingName(alias))
     try manager.createDirectory(at: staging, withIntermediateDirectories: true)
+    // Marks the staged download as in use, so it is not cleared as stale while it runs.
+    try? manager.setAttributes([.modificationDate: Date()], ofItemAtPath: staging.path)
     let kept = try Self.keepVerified(listing, in: staging)
     var done = listing.filter { kept.contains($0.path) }.reduce(Int64(0)) { $0 + $1.size }
     try Self.checkSpace(needed: total - done, on: directory, name: name)
@@ -191,6 +196,12 @@ public struct ModelLibrary: Sendable {
       onProgress(done, total)
     }
     try Self.checkCancelled()
+    // Another copy of the app sharing this folder may have changed staging meanwhile.
+    for file in listing {
+      let size = try? staging.appendingPathComponent(file.path)
+        .resourceValues(forKeys: [.fileSizeKey]).fileSize
+      guard size.map(Int64.init) == file.size else { throw damaged }
+    }
     do {
       try accept(staging)
     } catch {
@@ -222,6 +233,25 @@ public struct ModelLibrary: Sendable {
       || (includingStaging && name == stagingName(alias))
     {
       try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+    }
+  }
+
+  /// Clears staged downloads (`.download-*`) not modified for `stagingKeptFor`.
+  /// "Modified" is the latest modification date of the folder and of anything
+  /// inside it: a download touches the folder when it starts and adds files as
+  /// they finish, so one that is running or recent always counts as fresh.
+  static func removeStaleStaging(in directory: URL, now: Date = Date()) {
+    let manager = FileManager.default
+    let names = (try? manager.contentsOfDirectory(atPath: directory.path)) ?? []
+    for name in names where name.hasPrefix(".download-") {
+      let folder = directory.appendingPathComponent(name)
+      let inside = manager.enumerator(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
+      let dates = ([folder] + (inside?.compactMap { $0 as? URL } ?? [])).compactMap {
+        try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+      }
+      if let latest = dates.max(), now.timeIntervalSince(latest) > stagingKeptFor {
+        try? manager.removeItem(at: folder)
+      }
     }
   }
 

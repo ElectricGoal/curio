@@ -14,6 +14,8 @@
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
+<p align="center"><img src="docs/images/demo.gif" width="800" alt="Typing &quot;dog on a sofa&quot; and then &quot;city at night&quot; into Curio's search bar, with matching photos appearing as each is typed"></p>
+
 A native macOS app for curating your images: browse any folder, find a picture by describing it, and clear out duplicates. Search runs on your Mac's GPU, works offline once its model is downloaded, and your photos never leave your Mac.
 
 ## Install
@@ -62,6 +64,14 @@ open /Applications/Curio.app
 Text searches take about 8 ms and indexing runs at about 33 images a second with MobileCLIP-S4 on an M4 ([benchmarks](docs/BENCHMARKS.md)).
 
 The full manual is in **[docs/GUIDE.md](docs/GUIDE.md)**; the models, their sizes and their sources are in **[docs/MODELS.md](docs/MODELS.md)**.
+
+## Screenshots
+
+| Search by description | Duplicates | Filter chain (dark mode) |
+|---|---|---|
+| <img src="docs/images/search.jpg" alt="Results for &quot;dog on a sofa&quot;, dogs first"> | <img src="docs/images/duplicates.jpg" alt="Near-identical groups, each with one copy marked Keep and the others Trash"> | <img src="docs/images/filter-dark.jpg" alt="A three-step filter chain keeping photos of dogs and cats, in dark mode"> |
+
+Shown with CLIP ViT-B/32 on a sample of public-domain images ([credits](docs/images/CREDITS.md)).
 
 ## Why Curio
 

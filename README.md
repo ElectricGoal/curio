@@ -4,7 +4,7 @@
 
 <h1 align="center">Curio</h1>
 
-<p align="center"><b>Search your photo folders by describing them. On-device, about 6 MB, no account.</b></p>
+<p align="center"><b>Search your photo folders by describing them. On-device, no account.</b></p>
 
 <p align="center">
   <a href="https://github.com/ElectricGoal/curio/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ElectricGoal/curio"></a>
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/ElectricGoal/curio/main/scripts/ins
 
 This downloads the latest release and installs it to `/Applications` ([install.sh](scripts/install.sh)). Run it again to update; it replaces the app and keeps your settings, models and indexes. To uninstall, move `/Applications/Curio.app` to the Trash.
 
-On first launch Curio asks which search model to download — **MobileCLIP-S4** (recommended, about 890 MB) or the lighter **CLIP ViT-B/32** (about 300 MB). You can browse right away and choose **Not Now** to download later; after that, Curio needs no network.
+The app is about a 6 MB download and 38 MB installed. On first launch Curio asks which search model to download — **MobileCLIP-S4** (recommended, about 890 MB) or the lighter **CLIP ViT-B/32** (about 300 MB). You can browse right away and choose **Not Now** to download later; after that, Curio needs no network.
 
 <details><summary>Why a script? Installing from the disk image instead</summary>
 
@@ -77,11 +77,10 @@ Shown with CLIP ViT-B/32 on a sample of public-domain images ([credits](docs/ima
 
 - **Apple Photos** searches only photos imported into the Photos library. Curio works on any folder, including external drives, and leaves your files where they are.
 - **Cloud photo services** search well but upload your photos to someone else's servers. Curio runs everything on your Mac's GPU; the network is used only to download a model.
-- **Limits:** Apple Silicon only (no Intel), macOS 14 or later, and builds are not yet signed with an Apple Developer ID. Curio does not read the Apple Photos library.
+- **Limits:** Apple Silicon only (no Intel), macOS 14 or later, and builds are not signed with an Apple Developer ID. Curio does not read the Apple Photos library.
 
 ## Roadmap
 
-- Signed and notarized builds
 - Homebrew cask
 - In-app updates
 - Apple Photos library support

@@ -302,12 +302,17 @@ final class Studio: ObservableObject {
     panel.prompt = "Add"
     panel.message = "Choose folders of images to add as albums. Select several to add them at once."
     guard panel.runModal() == .OK, let first = panel.urls.first else { return }
+    let firstIsNew = !isAlbum(first)
     // All of them, the first included: in the order chosen, and kept even if a running task stops it opening now.
     for url in panel.urls {
       updatePreferences { $0.recentFolders = $0.opening(folder: url.standardizedFileURL.path).recentFolders }
     }
     albumFolders = Studio.albums(preferences.recentFolders)
-    open(first)
+    open(first, newlyAdded: firstIsNew)
+  }
+
+  private func isAlbum(_ url: URL) -> Bool {
+    albumFolders.contains { $0.standardizedFileURL.path == url.standardizedFileURL.path }
   }
 
   /// Takes an album off the list. The folder and its photos are not touched.
@@ -342,7 +347,8 @@ final class Studio: ObservableObject {
     updatePreferences { $0.folder = nil }
   }
 
-  func open(_ url: URL) {
+  /// `newlyAdded` (worked out from the album list when nil) lets a new album index itself.
+  func open(_ url: URL, newlyAdded: Bool? = nil) {
     let url = url.standardizedFileURL
     guard Studio.isDirectory(url) else {
       // Kept in the list: a drive that is unplugged now may be back later.
@@ -361,8 +367,7 @@ final class Studio: ObservableObject {
     searchGeneration += 1
     pendingSearch = nil
     // Only an album added just now indexes itself; reopening one does not.
-    let isNew = !albumFolders.contains { $0.standardizedFileURL.path == url.path }
-    autoIndexCandidate = isNew ? url : nil
+    autoIndexCandidate = (newlyAdded ?? !isAlbum(url)) ? url : nil
     indexAfterDownload = nil
     folder = url
     updatePreferences { $0 = $0.opening(folder: url.path) }

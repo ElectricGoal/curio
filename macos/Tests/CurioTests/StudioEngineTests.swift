@@ -1,3 +1,4 @@
+import Combine
 import CurioKit
 import XCTest
 
@@ -372,6 +373,21 @@ final class StudioEngineTests: XCTestCase {
     XCTAssertEqual(engine.indexCalls.map(\.rebuild), [true])
     XCTAssertEqual(engine.indexCalls.first?.model, "clip-vit-b32", "with the selected model")
     XCTAssertEqual(engine.indexCalls.first?.expected, 1)
+  }
+
+  func testTheIndexBannerDoesNotFlashBackWhenIndexingFinishes() async throws {
+    let studio = try studio()
+    studio.open(folder)
+    try await wait("index status") { studio.indexStatus != nil }
+
+    // What the banners and footer read the moment the activity ends (willSet: before views update).
+    var indexedWhenDone: Bool?
+    let watch = studio.$activity.dropFirst().sink { if $0 == nil { indexedWhenDone = studio.indexStatus?.indexed } }
+    defer { watch.cancel() }
+    studio.indexFolder()
+    try await wait("the index to finish") { indexedWhenDone != nil }
+
+    XCTAssertEqual(indexedWhenDone, true, "not the stale 'Index this folder' state")
   }
 
   func testPausingStopsTheEngineTaskAndOffersToResume() async throws {

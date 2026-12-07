@@ -169,8 +169,13 @@ extension Studio {
         ? library.count : indexStatus?.pending ?? library.count
       let engine = engine
       let response = await perform(rebuild ? .rebuilding : .indexing) { progress in
-        try await engine.index(
+        let response = try await engine.index(
           folder: folder, model: alias, rebuild: rebuild, expected: expected, onProgress: progress)
+        // The banners come back when the activity ends: they must see the new index, not the old.
+        if let latest = try? await engine.status(folder: folder) {
+          await MainActor.run { if generation == self.folderGeneration { self.indexStatus = latest } }
+        }
+        return response
       }
       guard generation == folderGeneration else { return }
       if let response {

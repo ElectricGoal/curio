@@ -69,6 +69,8 @@ final class StudioFooterTests: XCTestCase {
 
   func testAFolderWithoutAnIndexSaysSoAndNamesTheSelectedModel() async throws {
     engine.status = .success(status(indexed: false))
+    // Not installed, so the new album does not index itself and stays unindexed.
+    engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false)]
     let studio = studio()
     await studio.loadModels()
     studio.open(folder)

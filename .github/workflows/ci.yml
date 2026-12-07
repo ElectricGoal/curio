@@ -25,4 +25,5 @@ jobs:
       - name: Run the tests
         run: |
           source scripts/env.sh
+          bash scripts/build-mlx-shaders.sh  # the MLX tests load mlx.metallib, as in scripts/check.sh
           swift test --package-path macos

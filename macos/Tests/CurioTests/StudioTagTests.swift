@@ -204,12 +204,17 @@ final class StudioTagTests: XCTestCase {
     let studio = try await studio()
     for index in 1...40 { studio.addTag(name: "Mine \(index)", description: "cars \(index)") }
     try await wait("the tags to be sorted") { studio.tagEntries.count == 41 && !studio.isCurating }
-    // 150-point chips in a 700-point row: four to a row, and the third keeps 250 points for the menus.
-    let layout = { studio.tagRow(width: 700, chipWidth: { _ in 150 }, trailing: 250) }
+    // 150-point chips in a 700-point row: four to a row, and the third keeps 400 points for the menus.
+    let layout = { studio.tagRow(width: 700, chipWidth: { _ in 150 }, trailing: 400) }
     var row = layout()
-    XCTAssertEqual(row.chips.count, 10, "three rows: 4 + 4 + 2")
+    XCTAssertEqual(row.chips.count, 9, "three rows: 4 + 4 + 1, the last leaving room for the menus")
     XCTAssertEqual(row.chips.count + row.more.count, 41)
-    XCTAssertTrue(row.chips.contains { $0.name == "Mine 40" }, "the newest tag has a chip")
+    XCTAssertEqual(
+      studio.tagRow(width: 700, chipWidth: { _ in 150 }, trailing: 0).chips.count, 12, "no reserve: 4 + 4 + 4")
+    XCTAssertEqual(studio.tagRow(width: 1400, chipWidth: { _ in 150 }, trailing: 400).chips.count, 22, "8 + 8 + 6")
+    let newest = try XCTUnwrap(studio.tagEntries.first { $0.name == "Mine 40" })
+    XCTAssertEqual(newest.count, 0, "it sorts last, so only being newest gives it a chip")
+    XCTAssertTrue(row.chips.contains { $0.label.id == newest.label.id }, "the newest tag has a chip")
     XCTAssertEqual(studio.tagRow().chips.count, Studio.visibleTags, "before the width is known")
 
     // Everything a chip offers works on a tag under "N more".

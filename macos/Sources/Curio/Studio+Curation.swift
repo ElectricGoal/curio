@@ -45,11 +45,13 @@ extension Studio {
   /// the rest in an "N more" menu, hidden ones in their own. `chipWidth` measures a chip and
   /// `trailing` is what the last row keeps free for the menus and + Tag. The selected tag and
   /// the newest of the user's tags always get a chip, so a tag just added is seen at once.
-  /// Before the width is known (0), the first `visibleTags` get chips.
+  /// Before the width is known (0), the first `visibleTags` get chips. `entries` saves sorting
+  /// `tagEntries` again when the caller has them.
   func tagRow(
-    width: CGFloat = 0, chipWidth: (TagEntry) -> CGFloat = { _ in 0 }, trailing: CGFloat = 0
+    entries: [TagEntry]? = nil, width: CGFloat = 0, chipWidth: (TagEntry) -> CGFloat = { _ in 0 },
+    trailing: CGFloat = 0
   ) -> (chips: [TagEntry], more: [TagEntry], hidden: [TagEntry]) {
-    let entries = tagEntries
+    let entries = entries ?? tagEntries
     let shown = entries.filter { !$0.hidden }
     let promoted = Set(
       [results?.label?.id, tagPreferences.last(where: { $0.description != nil })?.id].compactMap { $0 })

@@ -213,10 +213,10 @@ struct LibraryView: View {
   /// The user's tags and the folder's most common ones, pinned first; choosing
   /// one shows only its photos, choosing it again shows them all.
   @ViewBuilder private var tagRow: some View {
-    let hiddenCount = studio.tagEntries.filter(\.hidden).count
+    let entries = studio.tagEntries
     let row = studio.tagRow(
-      width: tagRowWidth, chipWidth: Self.chipWidth,
-      trailing: Self.trailing(hidden: hiddenCount, more: studio.tagEntries.count))
+      entries: entries, width: tagRowWidth, chipWidth: Self.chipWidth,
+      trailing: Self.trailing(hidden: entries.filter(\.hidden).count, more: entries.count))
     if row.chips.isEmpty, row.hidden.isEmpty, studio.isCurating, studio.curation == nil {
       Text("Tagging your photos…").font(.swissCaption).foregroundStyle(Theme.mutedForeground)
     } else if !row.chips.isEmpty || !row.hidden.isEmpty || studio.hasIndex {
@@ -260,6 +260,8 @@ struct LibraryView: View {
           }
       }
       .accessibilityElement(children: .contain).accessibilityLabel("Tags")
+      // Measures the room the row may use, not the rows it happens to draw.
+      .frame(maxWidth: .infinity, alignment: .leading)
       .background(GeometryReader { geometry in
         Color.clear
           .onAppear { tagRowWidth = geometry.size.width }

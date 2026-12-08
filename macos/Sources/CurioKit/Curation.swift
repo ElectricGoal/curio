@@ -31,12 +31,14 @@ public enum Labels {
     ("Sky", "a photo of the sky and clouds"), ("Water", "a photo of a lake, river or sea"),
     ("City", "a photo of a city street"), ("Architecture", "a photo of a building"),
     ("Indoors", "a photo of a room indoors"), ("Food", "a photo of food"),
-    ("Drinks", "a photo of a drink"), ("Dogs", "a photo of a dog"), ("Cats", "a photo of a cat"),
+    ("Drinks", "a photo of a drink"), ("Dogs", "a photo of a dog or puppy"), ("Cats", "a photo of a cat"),
     ("Birds", "a photo of a bird"), ("Wildlife", "a photo of a wild animal"),
     ("People", "a photo of a group of people"), ("Portraits", "a portrait photo of a person"),
     ("Babies", "a photo of a baby"), ("Cars", "a photo of a car"),
     ("Flowers", "a photo of flowers"), ("Plants", "a photo of green plants"),
-    ("Art", "a painting or artwork"), ("Sports", "a photo of people playing sport"),
+    ("Art", "a painting or artwork"),
+    // Without it, photos of signs are taken for whiteboards (clutter).
+    ("Signs", "a photo of a sign"), ("Sports", "a photo of people playing sport"),
     ("Concerts", "a photo of a concert"), ("Celebrations", "a photo of a party or celebration"),
     ("Graphics", "a graphic design, icon or illustration"),
     // Without it, wallpapers and gradients are taken for screenshots.

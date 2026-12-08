@@ -178,7 +178,7 @@ final class FilterTests: XCTestCase {
     }
     XCTAssertEqual(lead, 0.05, accuracy: 0.0001)
     XCTAssertEqual(needed, 0.02, accuracy: 0.0001)
-    XCTAssertNil(behind, "no built-in labels were scored")
+    XCTAssertNil(behind, "no non-photo labels were scored")
     XCTAssertEqual(soft[1].evidence, .model(alias: "d1-2b", yes: 0.9, needed: 0.5))
 
     let view = run.trace(of: "/view.jpg")
@@ -211,8 +211,8 @@ final class FilterTests: XCTestCase {
     XCTAssertFalse(unreadable)
   }
 
-  func testADescriptionMustComeNearTheImagesBestBuiltInLabel() {
-    // Columns: baseline, the step, then two built-in labels. All leads over the baseline are 0.03.
+  func testADescriptionMustComeNearTheImagesBestNonPhotoLabel() {
+    // Columns: baseline, the step, then two non-photo labels. All leads over the baseline are 0.03.
     let step = FilterStep(action: .keep, text: "a dog")
     let rows: [String: [Float]] = [
       "/dog.jpg": [0.20, 0.23, 0.10, 0.25],  // a label fits 0.02 better: within the gap
@@ -234,7 +234,16 @@ final class FilterTests: XCTestCase {
     XCTAssertEqual(removed.result, ["/screenshot.jpg"])
   }
 
-  func testWithoutBuiltInLabelScoresOnlyTheLeadDecides() {
+  func testOnlyNonPhotoLabelsCompeteWithADescription() {
+    // A subject label such as "Dogs" fits right photos better than "a dog" or "a close-up" does.
+    let prompts = Set(FilterRun.labels)
+    let screenshots = Labels.junk.filter { ["Screenshots", "Receipts"].contains($0.name) }.map(\.prompt)
+    XCTAssertTrue(prompts.isSuperset(of: screenshots))
+    XCTAssertTrue(prompts.isDisjoint(with: Labels.tags.map(\.prompt)))
+    XCTAssertEqual(FilterRun.labels.count, 5)
+  }
+
+  func testWithoutNonPhotoLabelScoresOnlyTheLeadDecides() {
     // An empty step takes no column, so the labels start right after the active step.
     let steps = [FilterStep(action: .keep, text: " "), FilterStep(action: .keep, text: "a dog")]
     let unlabelled = FilterRun(steps: steps, scores: scores(["/a.jpg": [0.20, 0.23]], prompts: 2))

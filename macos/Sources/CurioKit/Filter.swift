@@ -128,8 +128,8 @@ public struct FilterVerdict: Equatable, Sendable {
     case inactive
     /// Matched against the search index: how much better than "a photo" the
     /// description fits, how much the step's strictness needs, and how much
-    /// better the image's best built-in label fits than the description (nil
-    /// when built-in labels were not scored).
+    /// better the image's best non-photo label (`FilterRun.labels`) fits than
+    /// the description (nil when those labels were not scored).
     case description(lead: Float, needed: Float, behindLabel: Float?)
     /// The decision model's answer: how sure it is the image fits, and how sure it must be.
     case model(alias: String, yes: Double, needed: Double)
@@ -170,17 +170,22 @@ public struct FilterRun: Equatable, Sendable {
   public static let baseline = "a photo"
 
   /// Scored after the steps: a description must also fit an image nearly as
-  /// well as the image's best built-in label. Keeps screenshots and documents
-  /// out of "a dog" or "a screenshot" when something else describes them better.
-  public static let labels = (Labels.tags + Labels.junk).map(\.prompt)
+  /// well as these non-photo labels do. Keeps screenshots and documents out of
+  /// "a dog" or "a screenshot" when they describe the image better.
+  // Only non-photo labels compete: a subject or quality label ("Dogs", "Cats")
+  // beat "a dog", "a close-up" and "outdoors" on right photos. Adding a label
+  // here tightens every description step.
+  public static let labels = Labels.junk
+    .filter { ["Screenshots", "Memes", "Documents", "Receipts", "Whiteboards"].contains($0.name) }
+    .map(\.prompt)
   // shortcut: measured on 475 Commons images and the 88-image sample album with
-  // both models; tune on real libraries if needed. At 0.05 a label meaning the
-  // same thing ("Dogs" for "a dog") already took real puppy photos out.
-  /// How much better the best built-in label may fit than the description.
+  // both models; tune on real libraries if needed. At 0.05 "Receipts" and
+  // "Documents" took right receipts and letters out of their own descriptions.
+  /// How much better the best of `labels` may fit than the description.
   public static let labelGap: Float = 0.08
 
   /// Whether a description fits an image: clearly better than `baseline`, and
-  /// not clearly worse than the image's best built-in label.
+  /// not clearly worse than the image's best non-photo label.
   static func fits(lead: Float, needed: Float, behindLabel: Float?) -> Bool {
     lead >= needed && (behindLabel ?? 0) <= labelGap
   }
@@ -227,7 +232,7 @@ public struct FilterRun: Equatable, Sendable {
     let width = scores.prompts
     let rows = scores.paths.indices
     let base = rows.map { scores.scores[$0 * width] }
-    // Columns after the steps' are built-in labels, when they were scored.
+    // Columns after the steps' are `labels`, when they were scored.
     let firstLabel = 1 + steps.filter(\.isActive).count
     let bestLabel: [Float?] = rows.map { row in
       firstLabel < width ? scores.scores[(row * width + firstLabel)..<((row + 1) * width)].max() : nil

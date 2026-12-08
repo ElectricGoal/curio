@@ -480,11 +480,11 @@ private struct TracePanel: View {
       studio.decisionModels.first { $0.alias == alias }?.name ?? DecisionCatalog.entry(alias)?.name ?? alias
     }
     func lead(_ value: Float) -> String { String(format: "%+.3f", value) }
-    // Mentions the built-in label only when it decided.
+    // Mentions the non-photo labels only when they decided.
     func byDescription(_ value: Float, _ needed: Float, _ behind: Float?) -> String {
       let base = "\(lead(value)) over a plain photo, \(lead(needed)) needed"
       guard let behind, behind > FilterRun.labelGap else { return base }
-      return base + "; a built-in label fits \(lead(behind)) better, \(lead(FilterRun.labelGap)) allowed"
+      return base + "; it looks more like a screenshot or document (\(lead(behind)), \(lead(FilterRun.labelGap)) allowed)"
     }
     let fits = verdict.matched ? "Fits the description" : "Does not fit the description"
     switch verdict.evidence {

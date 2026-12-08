@@ -67,6 +67,13 @@ final class StudioFilterTests: XCTestCase {
     XCTAssertTrue(engine.decisionRequests.isEmpty)
   }
 
+  func testAPlainStepLeavesOutImagesThatLookMoreLikeAScreenshotOrDocument() async throws {
+    // The logo fits a non-photo label 0.1 better than "photos of people": beyond the gap.
+    engine.labelLeads = [logo: 0.1]
+    let studio = try await studio(careful: false)
+    XCTAssertEqual(names(studio.filterRun?.result), ["mannequin.jpg", "portrait.jpg"])
+  }
+
   func testACarefulStepShowsWhatIsWaitingWithoutStartingTheSlowWork() async throws {
     let studio = try await studio(careful: true)
     XCTAssertEqual(studio.uncheckedCount(at: 0), 3)

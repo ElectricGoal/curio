@@ -9,11 +9,12 @@ final class TagDiscoveryTests: XCTestCase {
   }
 
   private func discover(
-    _ images: [[Float]], words: [String], vectors: [[Float]], rule: TagDiscovery.Rule = .init()
+    _ images: [[Float]], words: [String], vectors: [[Float]], parents: [String: String] = [:],
+    covered: Set<String> = [], rule: TagDiscovery.Rule = .init()
   ) -> TagDiscovery {
     TagDiscovery(
       matrix: images.flatMap { $0 }, rows: images.count, dimension: images[0].count, words: words,
-      vectors: vectors, rule: rule)
+      vectors: vectors, parents: parents, covered: covered, rule: rule)
   }
 
   private var loose: TagDiscovery.Rule {
@@ -49,6 +50,35 @@ final class TagDiscoveryTests: XCTestCase {
     var apart = loose
     apart.synonymSimilarity = 1.01
     XCTAssertEqual(discover([image], words: words, vectors: vectors, rule: apart).tags.map(\.name).sorted(), ["cats", "dogs", "puppies"])
+  }
+
+  /// Additive: a word under a built-in tag, or nearly the same as one, feeds nothing new.
+  func testBuiltInTagsOwnTheirSubjects() {
+    let words = ["pasta", "meals", "boats", "trees", "cars", "Food"]
+    let food = vector([0: 1])
+    let vectors = [
+      vector([0: 1, 5: 0.5]), vector([0: 1, 6: 0.05]), vector([1: 1]), vector([2: 1]), vector([3: 1]), food,
+    ]
+    let images = [vector([0: 1, 5: 0.6]), vector([0: 1, 6: 0.1]), vector([1: 1, 0: 0.3])]
+    let found = discover(
+      images, words: words, vectors: vectors, parents: ["pasta": "Food"], covered: ["Food"], rule: loose)
+    XCTAssertEqual(found.tags.map(\.name), ["boats"], "pasta rolls up to Food; meals is a near-synonym of it")
+    XCTAssertEqual(found.tagsByRow[0], [])
+    XCTAssertEqual(found.tagsByRow[1], [])
+    let alone = discover(images, words: words, vectors: vectors, rule: loose)
+    XCTAssert(alone.tags.contains { $0.name == "pasta" }, "without the built-in, pasta would be offered")
+  }
+
+  func testWordsRollUpToTheirParent() {
+    // "shoes" itself is not scored (as in a thinned vocabulary): its children still vote for it.
+    let words = ["sneakers", "boots", "cats", "cars", "trees"]
+    let vectors = [vector([0: 1]), vector([0: 1, 5: 1]), vector([1: 1]), vector([2: 1]), vector([3: 1])]
+    let images = [vector([0: 1]), vector([0: 1, 5: 1])]
+    let found = discover(
+      images, words: words, vectors: vectors, parents: ["sneakers": "shoes", "boots": "shoes"], rule: loose)
+    XCTAssertEqual(found.tags.map(\.name), ["shoes"])
+    XCTAssertEqual(found.tags[0].words, ["sneakers", "boots"])
+    XCTAssertEqual(found.tags[0].count, 2)
   }
 
   func testRareTagsArePrunedAndTheListIsCapped() {
@@ -116,6 +146,12 @@ final class TagDiscoveryTests: XCTestCase {
     XCTAssert(words.allSatisfy { !$0.isEmpty && $0 == $0.lowercased() })
     XCTAssertEqual(TagVocabulary.subset(every: 2).count, (words.count + 1) / 2)
     XCTAssertEqual(Labels.album(words[0]).prompt, "a photo of dogs")
+    let builtIn = Set(Labels.tags.map(\.name))
+    for (word, parent) in TagVocabulary.parents {
+      XCTAssert(builtIn.contains(parent) || (words.contains(parent) && TagVocabulary.parents[parent] == nil), "\(word) > \(parent)")
+    }
+    XCTAssertEqual(TagVocabulary.parents["pasta"], "Food")
+    for ambiguous in ["honey", "whiskey", "mittens"] { XCTAssertFalse(words.contains(ambiguous), ambiguous) }
   }
 
   /// Headless: prints the tags found for a folder.

@@ -6,10 +6,22 @@ import Foundation
 /// Source: written by hand for Curio (no list copied), so it is covered by the
 /// project's MIT licence. Words are plural or mass nouns, phrased into prompts with
 /// `Labels.album` ("dogs" → "a photo of dogs"). Lines starting with "#" are sections.
+/// "word > Parent" rolls a word up: the parent is another word, or a built-in tag
+/// (`Labels.tags`), which then owns the word's images. Colour, material and flavour
+/// words that double as objects (honey, whiskey, mittens) and too-generic words are left out.
 /// Order is by section, not frequency: `subset(every:)` thins it evenly across sections.
 public enum TagVocabulary {
-  public static let words: [String] = text.split(separator: "\n").map(String.init)
+  private static let entries: [(word: String, parent: String?)] = text.split(separator: "\n")
     .filter { !$0.hasPrefix("#") }
+    .map { line in
+      let parts = line.components(separatedBy: " > ")
+      return (parts[0], parts.count > 1 ? parts[1] : nil)
+    }
+
+  public static let words: [String] = entries.map(\.word)
+  /// Each rolled-up word's parent.
+  public static let parents: [String: String] = Dictionary(
+    uniqueKeysWithValues: entries.compactMap { entry in entry.parent.map { (entry.word, $0) } })
 
   /// Every `step`-th word, so a smaller vocabulary keeps every section.
   public static func subset(every step: Int) -> [String] {
@@ -18,1970 +30,1930 @@ public enum TagVocabulary {
 
   private static let text = """
 # Animals
-dogs
-puppies
-cats
-kittens
+dogs > Dogs
+puppies > Dogs
+cats > Cats
+kittens > Cats
 horses
-ponies
-donkeys
-cows
-calves
-bulls
-pigs
-sheep
-lambs
-goats
-chickens
-roosters
-ducks
-geese
-swans
-turkeys
-rabbits
-hamsters
-guinea pigs
-mice
-rats
-squirrels
-chipmunks
-hedgehogs
-foxes
-wolves
-bears
-polar bears
-pandas
-koalas
-kangaroos
-deer
-moose
-elk
-reindeer
-camels
-llamas
-alpacas
-elephants
-giraffes
-zebras
-lions
-tigers
-leopards
-cheetahs
-jaguars
-monkeys
-gorillas
-chimpanzees
-orangutans
-lemurs
-sloths
-bats
-raccoons
-otters
-beavers
-badgers
-skunks
-bison
-buffalo
-hippos
-rhinos
-antelopes
-meerkats
-seals
-sea lions
-walruses
-dolphins
-whales
-sharks
-fish
-goldfish
-tropical fish
-jellyfish
-octopuses
-squid
-crabs
-lobsters
-shrimp
-starfish
-sea turtles
-turtles
-tortoises
-frogs
-toads
-lizards
-iguanas
-chameleons
-snakes
-crocodiles
-alligators
-birds
-parrots
-owls
-eagles
-hawks
-falcons
-vultures
-pigeons
-doves
-crows
-ravens
-seagulls
-pelicans
-flamingos
-penguins
-peacocks
-hummingbirds
-woodpeckers
-robins
-sparrows
-finches
-kingfishers
-herons
-storks
-cranes
-ostriches
-butterflies
-moths
-bees
-wasps
-ants
-beetles
-ladybugs
-dragonflies
-grasshoppers
-spiders
-spider webs
-snails
-worms
-caterpillars
-scorpions
-coral
-animal tracks
-pet beds
-aquariums
-bird nests
-bird feeders
+ponies > horses
+donkeys > horses
+cows > farm animals
+calves > farm animals
+bulls > farm animals
+pigs > farm animals
+sheep > farm animals
+lambs > farm animals
+goats > farm animals
+chickens > Birds
+roosters > Birds
+ducks > Birds
+geese > Birds
+swans > Birds
+turkeys > Birds
+rabbits > pets
+hamsters > pets
+guinea pigs > pets
+mice > Wildlife
+rats > Wildlife
+squirrels > Wildlife
+chipmunks > Wildlife
+hedgehogs > Wildlife
+foxes > Wildlife
+wolves > Wildlife
+bears > Wildlife
+polar bears > Wildlife
+pandas > Wildlife
+koalas > Wildlife
+kangaroos > Wildlife
+deer > Wildlife
+moose > Wildlife
+elk > Wildlife
+reindeer > Wildlife
+camels > Wildlife
+llamas > farm animals
+alpacas > farm animals
+elephants > Wildlife
+giraffes > Wildlife
+zebras > Wildlife
+lions > Wildlife
+tigers > Wildlife
+leopards > Wildlife
+cheetahs > Wildlife
+jaguars > Wildlife
+monkeys > Wildlife
+gorillas > Wildlife
+chimpanzees > Wildlife
+orangutans > Wildlife
+lemurs > Wildlife
+sloths > Wildlife
+bats > Wildlife
+raccoons > Wildlife
+otters > Wildlife
+beavers > Wildlife
+badgers > Wildlife
+skunks > Wildlife
+bison > Wildlife
+buffalo > Wildlife
+hippos > Wildlife
+rhinos > Wildlife
+antelopes > Wildlife
+meerkats > Wildlife
+seals > sea life
+sea lions > sea life
+walruses > sea life
+dolphins > sea life
+whales > sea life
+sharks > sea life
+fish > sea life
+goldfish > sea life
+tropical fish > sea life
+jellyfish > sea life
+octopuses > sea life
+squid > sea life
+crabs > sea life
+lobsters > sea life
+shrimp > sea life
+starfish > sea life
+sea turtles > sea life
+turtles > Wildlife
+tortoises > Wildlife
+frogs > Wildlife
+toads > Wildlife
+lizards > Wildlife
+iguanas > Wildlife
+chameleons > Wildlife
+snakes > Wildlife
+crocodiles > Wildlife
+alligators > Wildlife
+birds > Birds
+parrots > Birds
+owls > Birds
+eagles > Birds
+hawks > Birds
+falcons > Birds
+vultures > Birds
+pigeons > Birds
+doves > Birds
+crows > Birds
+ravens > Birds
+seagulls > Birds
+pelicans > Birds
+flamingos > Birds
+penguins > Birds
+peacocks > Birds
+hummingbirds > Birds
+woodpeckers > Birds
+robins > Birds
+sparrows > Birds
+finches > Birds
+kingfishers > Birds
+herons > Birds
+storks > Birds
+cranes > Birds
+ostriches > Birds
+butterflies > insects
+moths > insects
+bees > insects
+wasps > insects
+ants > insects
+beetles > insects
+ladybugs > insects
+dragonflies > insects
+grasshoppers > insects
+spiders > insects
+spider webs > insects
+snails > insects
+worms > insects
+caterpillars > insects
+scorpions > insects
+animal tracks > Wildlife
+pet beds > Dogs
+aquariums > sea life
+bird nests > Birds
+bird feeders > Birds
 # Plants and nature details
-flowers
-roses
-tulips
-sunflowers
-daisies
-lilies
-orchids
-lavender
-poppies
-cherry blossoms
-lotus flowers
-dandelions
-cacti
-succulents
-ferns
-moss
+flowers > Flowers
+roses > Flowers
+tulips > Flowers
+sunflowers > Flowers
+daisies > Flowers
+lilies > Flowers
+orchids > Flowers
+poppies > Flowers
+cherry blossoms > Flowers
+lotus flowers > Flowers
+dandelions > Flowers
+cacti > Plants
+succulents > Plants
+ferns > Plants
+moss > Plants
 mushrooms
-trees
-palm trees
-pine trees
-oak trees
-birch trees
-willow trees
-bamboo
-autumn leaves
-fallen leaves
-green leaves
-grass
-wildflowers
-weeds
-vines
-ivy
-hedges
-bushes
-houseplants
-potted plants
-bonsai trees
-herbs
-seeds
-pine cones
-acorns
-tree bark
-tree stumps
-logs
-branches
-roots
-flower bouquets
-wreaths
-hay bales
-wheat
-corn fields
-rice paddies
-vineyards
-orchards
-tea plantations
-lily pads
-seaweed
-shells
+trees > Plants
+palm trees > Plants
+pine trees > Plants
+oak trees > Plants
+birch trees > Plants
+willow trees > Plants
+bamboo > Plants
+autumn leaves > Plants
+fallen leaves > Plants
+green leaves > Plants
+grass > Plants
+wildflowers > Flowers
+weeds > Plants
+vines > Plants
+ivy > Plants
+hedges > Plants
+bushes > Plants
+houseplants > Plants
+potted plants > Plants
+bonsai trees > Plants
+herbs > Plants
+seeds > Plants
+pine cones > Plants
+acorns > Plants
+tree bark > Plants
+tree stumps > Plants
+logs > firewood
+branches > Plants
+roots > Plants
+flower bouquets > Flowers
+wreaths > Flowers
+hay bales > farmland
+wheat > farmland
+corn fields > farmland
+rice paddies > farmland
+vineyards > farmland
+orchards > farmland
+tea plantations > farmland
+lily pads > Plants
+seaweed > Plants
+shells > seashells
 seashells
-pebbles
+pebbles > rocks
 rocks
-boulders
-sand
-crystals
+boulders > rocks
+crystals > gemstones
 gemstones
 fossils
-ice
-icicles
-frost
-snowflakes
-puddles
-dew drops
+ice > Snow
+icicles > Snow
+frost > Snow
+snowflakes > Snow
+puddles > Water
+dew drops > Water
 # Landscapes and natural places
-beaches
-sandy beaches
-rocky coasts
+beaches > Beach
+sandy beaches > Beach
+rocky coasts > cliffs
 cliffs
-oceans
-waves
-surfing waves
-seas
-lakes
-rivers
-streams
-waterfalls
-ponds
-swamps
+oceans > Water
+waves > Water
+surfing waves > Water
+seas > Water
+lakes > Water
+rivers > Water
+streams > Water
+waterfalls > Water
+ponds > Water
+swamps > marshes
 marshes
-mangroves
-deltas
-bays
+mangroves > marshes
+deltas > marshes
+bays > Water
 harbors
-islands
-tropical islands
-lagoons
-coral reefs
-underwater scenes
-mountains
-snowy mountains
-mountain peaks
-volcanoes
-glaciers
-icebergs
-hills
-rolling hills
-valleys
+islands > Beach
+tropical islands > Beach
+lagoons > Water
+coral reefs > sea life
+underwater scenes > sea life
+mountains > Mountains
+snowy mountains > Snow
+mountain peaks > Mountains
+volcanoes > Mountains
+glaciers > Snow
+icebergs > Snow
+hills > Mountains
+rolling hills > Mountains
+valleys > Mountains
 canyons
-gorges
+gorges > canyons
 caves
 deserts
-sand dunes
-oases
-plains
-prairies
-meadows
-fields
+sand dunes > deserts
+oases > deserts
+plains > landscapes
+prairies > landscapes
+meadows > landscapes
+fields > farmland
 farmland
-pastures
-grasslands
-savannas
-forests
-rainforests
-jungles
-woods
-autumn forests
-snowy forests
-tundra
-moors
-heaths
-fjords
-geysers
+pastures > farmland
+grasslands > landscapes
+savannas > landscapes
+forests > Forest
+rainforests > Forest
+jungles > Forest
+woods > Forest
+autumn forests > Forest
+snowy forests > Snow
+tundra > landscapes
+moors > landscapes
+heaths > landscapes
+fjords > Mountains
+geysers > hot springs
 hot springs
-rock formations
-arches
-craters
-countryside
+rock formations > rocks
+arches > canyons
+craters > canyons
+countryside > landscapes
 landscapes
-seascapes
-panoramas
+seascapes > Water
+panoramas > landscapes
 aerial views
-satellite images
-horizons
+satellite images > aerial views
+horizons > Sky
 # Sky, weather and light
-skies
-blue skies
-clouds
-storm clouds
-sunsets
-sunrises
-golden hour
-twilight
-night skies
-night scenes
-cities at night
-streets at night
-stars
-the milky way
-the moon
-full moons
-the sun
-rainbows
-lightning
+skies > Sky
+blue skies > Sky
+clouds > Sky
+storm clouds > Sky
+sunsets > Sunset
+sunrises > Sunset
+golden hour > Sunset
+twilight > Sunset
+night skies > Night
+night scenes > Night
+cities at night > Night
+streets at night > Night
+stars > Night
+the milky way > Night
+the moon > Night
+full moons > Night
+the sun > Sky
+rainbows > Sky
+lightning > thunderstorms
 thunderstorms
 rain
-raindrops
-snow
-snowstorms
-blizzards
+raindrops > rain
+snow > Snow
+snowstorms > Snow
+blizzards > Snow
 fog
-mist
-haze
-tornadoes
-hurricanes
-northern lights
-eclipses
-silhouettes
-shadows
+mist > fog
+haze > fog
+tornadoes > thunderstorms
+hurricanes > thunderstorms
+northern lights > Night
+eclipses > Sky
+silhouettes > Sunset
 reflections
 long exposures
-light trails
+light trails > long exposures
 bokeh
-sunbeams
-backlit scenes
-neon lights
-candlelight
-fireworks
+sunbeams > Sky
+backlit scenes > Sunset
+neon lights > Night
+candlelight > candles
+fireworks > Celebrations
 # Cities, streets and places
-cities
-city skylines
-skyscrapers
-downtowns
-city streets
-alleys
-crosswalks
-intersections
-sidewalks
-traffic
-traffic lights
-street signs
-road signs
-highways
+cities > City
+city skylines > City
+skyscrapers > Architecture
+downtowns > City
+city streets > City
+alleys > City
+crosswalks > City
+intersections > City
+sidewalks > City
+traffic > City
+traffic lights > Signs
+street signs > Signs
+road signs > Signs
+highways > roads
 roads
-country roads
-dirt roads
-bridges
-suspension bridges
-tunnels
-overpasses
-parking lots
-parking garages
+country roads > roads
+dirt roads > roads
+bridges > Architecture
+suspension bridges > Architecture
+tunnels > roads
+overpasses > roads
+parking lots > City
+parking garages > City
 gas stations
-bus stops
-train stations
-subway stations
-airports
-airport terminals
-ports
-docks
-piers
-boardwalks
-marinas
-lighthouses
-town squares
-plazas
-fountains
-statues
-monuments
-memorials
+bus stops > buses
+train stations > trains
+subway stations > trains
+airports > airplanes
+airport terminals > airplanes
+ports > harbors
+docks > harbors
+piers > harbors
+boardwalks > harbors
+marinas > harbors
+lighthouses > Architecture
+town squares > City
+plazas > City
+fountains > Architecture
+statues > Architecture
+monuments > Architecture
+memorials > Architecture
 parks
-playgrounds
-gardens
-botanical gardens
+playgrounds > parks
+gardens > parks
+botanical gardens > Flowers
 zoos
-aquarium tanks
+aquarium tanks > sea life
 amusement parks
-roller coasters
-ferris wheels
-carousels
-water parks
-stadiums
-arenas
-race tracks
-golf courses
-tennis courts
-basketball courts
-football fields
-baseball fields
-swimming pools
-ski slopes
-ski resorts
-campsites
-picnic areas
+roller coasters > amusement parks
+ferris wheels > amusement parks
+carousels > amusement parks
+water parks > amusement parks
+stadiums > Architecture
+arenas > Architecture
+race tracks > Sports
+golf courses > Sports
+tennis courts > Sports
+basketball courts > Sports
+football fields > Sports
+baseball fields > Sports
+swimming pools > Sports
+ski slopes > Snow
+ski resorts > Snow
+campsites > camping
+picnic areas > parks
 markets
-street markets
-flea markets
-farmers markets
-night markets
-shopping malls
+street markets > markets
+flea markets > markets
+farmers markets > markets
+night markets > Night
+shopping malls > shops
 shops
-storefronts
-shop windows
-supermarkets
-grocery store aisles
-bakeries
-butcher shops
-cafes
-coffee shops
+storefronts > shops
+shop windows > shops
+supermarkets > shops
+grocery store aisles > shops
+bakeries > shops
+butcher shops > shops
+cafes > restaurants
+coffee shops > restaurants
 restaurants
-bars
-pubs
-nightclubs
-fast food restaurants
-food trucks
-food stalls
-hotels
-hotel rooms
-hotel lobbies
-offices
-office buildings
-open plan offices
-cubicles
-conference rooms
-classrooms
-lecture halls
-libraries
-bookstores
-museums
-art galleries
-exhibitions
-theaters
-cinemas
-concert halls
-churches
-cathedrals
-mosques
-temples
-synagogues
-shrines
-pagodas
-monasteries
+bars > restaurants
+pubs > restaurants
+nightclubs > Indoors
+fast food restaurants > restaurants
+food trucks > restaurants
+food stalls > markets
+hotels > Architecture
+hotel rooms > Indoors
+hotel lobbies > Indoors
+offices > Indoors
+office buildings > Architecture
+open plan offices > Indoors
+cubicles > Indoors
+conference rooms > Indoors
+classrooms > Indoors
+lecture halls > Indoors
+libraries > Architecture
+bookstores > shops
+museums > Architecture
+art galleries > Art
+exhibitions > Indoors
+theaters > Indoors
+cinemas > Indoors
+concert halls > Indoors
+churches > Architecture
+cathedrals > Architecture
+mosques > Architecture
+temples > Architecture
+synagogues > Architecture
+shrines > Architecture
+pagodas > Architecture
+monasteries > Architecture
 cemeteries
 graves
-castles
-palaces
-ruins
-ancient ruins
-pyramids
-fortresses
-city walls
-towers
-clock towers
-windmills
-wind turbines
-solar panels
+castles > Architecture
+palaces > Architecture
+ruins > Architecture
+ancient ruins > Architecture
+pyramids > Architecture
+fortresses > Architecture
+city walls > Architecture
+towers > Architecture
+clock towers > Architecture
+windmills > Architecture
+wind turbines > power plants
+solar panels > power plants
 power plants
-power lines
-factories
-warehouses
+power lines > power plants
+factories > Architecture
+warehouses > Architecture
 construction sites
-cranes at construction sites
-scaffolding
-mines
-quarries
-oil rigs
-farms
-barns
+cranes at construction sites > construction sites
+scaffolding > construction sites
+mines > power plants
+quarries > power plants
+oil rigs > power plants
+farms > farmland
+barns > Architecture
 stables
-greenhouses
-sheds
-garages
-workshops
-laboratories
-hospitals
-hospital rooms
-clinics
-dentist offices
-pharmacies
-police stations
-fire stations
-schools
-universities
-campuses
-courthouses
-government buildings
-embassies
-prisons
-gyms
-yoga studios
-spas
-saunas
-salons
-barber shops
-laundromats
-banks
-post offices
+greenhouses > Architecture
+sheds > Architecture
+garages > Architecture
+workshops > Indoors
+laboratories > Indoors
+hospitals > Architecture
+hospital rooms > Indoors
+clinics > Indoors
+dentist offices > Indoors
+pharmacies > shops
+police stations > Architecture
+fire stations > Architecture
+schools > Architecture
+universities > Architecture
+campuses > Architecture
+courthouses > Architecture
+government buildings > Architecture
+embassies > Architecture
+prisons > Architecture
+gyms > Indoors
+yoga studios > Indoors
+spas > Indoors
+saunas > Indoors
+salons > shops
+barber shops > shops
+laundromats > shops
+banks > Architecture
+post offices > Architecture
 villages
-small towns
-suburbs
-neighborhoods
+small towns > City
+suburbs > City
+neighborhoods > City
 slums
-houses
-cottages
-cabins
-log cabins
-mansions
-apartment buildings
-row houses
-tiny houses
-tents
-treehouses
-igloos
-huts
-houseboats
-mobile homes
+houses > Architecture
+cottages > Architecture
+cabins > Architecture
+log cabins > Architecture
+mansions > Architecture
+apartment buildings > Architecture
+row houses > Architecture
+tiny houses > Architecture
+tents > camping
+treehouses > Architecture
+igloos > Architecture
+huts > Architecture
+houseboats > boats
+mobile homes > trucks
 # Architecture and building details
-buildings
-modern architecture
-historic buildings
-facades
-brick walls
-stone walls
-walls
-murals
+buildings > Architecture
+modern architecture > Architecture
+historic buildings > Architecture
+facades > Architecture
+brick walls > Architecture
+stone walls > Architecture
+walls > Architecture
+murals > street art
 doors
-front doors
-gates
-fences
+front doors > doors
+gates > doors
+fences > Architecture
 windows
 stained glass
-balconies
-porches
-patios
-terraces
-rooftops
-roofs
-chimneys
-domes
-columns
-arches in buildings
-staircases
-spiral staircases
-escalators
-elevators
-hallways
-corridors
-lobbies
-atriums
-ceilings
-floors
-tiled floors
-wooden floors
-carpets
-courtyards
-cloisters
-driveways
-mailboxes
-swimming pool decks
-attics
-basements
-cellars
-interiors
+balconies > Architecture
+porches > Architecture
+patios > Architecture
+terraces > Architecture
+rooftops > Architecture
+roofs > Architecture
+chimneys > Architecture
+domes > Architecture
+columns > Architecture
+arches in buildings > Architecture
+staircases > Indoors
+spiral staircases > Indoors
+escalators > Indoors
+elevators > Indoors
+hallways > Indoors
+corridors > Indoors
+lobbies > Indoors
+atriums > Indoors
+ceilings > Indoors
+floors > Indoors
+tiled floors > Indoors
+wooden floors > Indoors
+carpets > rugs
+courtyards > Architecture
+cloisters > Architecture
+driveways > Architecture
+mailboxes > keys
+swimming pool decks > Sports
+attics > Indoors
+basements > Indoors
+cellars > Indoors
+interiors > Indoors
 # Rooms and home
-rooms
-living rooms
-bedrooms
-kitchens
-bathrooms
-dining rooms
-home offices
-nurseries
-kids rooms
-closets
-laundry rooms
-pantries
-dorm rooms
-studios
-lofts
-home interiors
-cozy corners
-fireplaces
-sofas
-armchairs
-chairs
-office chairs
-stools
-benches
-tables
-dining tables
-coffee tables
-desks
-beds
-bunk beds
-cribs
+rooms > Indoors
+living rooms > Indoors
+bedrooms > Indoors
+kitchens > Indoors
+bathrooms > Indoors
+dining rooms > Indoors
+home offices > Indoors
+nurseries > Indoors
+kids rooms > Indoors
+closets > Indoors
+laundry rooms > Indoors
+pantries > Indoors
+dorm rooms > Indoors
+studios > Indoors
+lofts > Indoors
+home interiors > Indoors
+cozy corners > Indoors
+fireplaces > Indoors
+sofas > furniture
+armchairs > furniture
+chairs > furniture
+office chairs > furniture
+stools > furniture
+benches > furniture
+tables > furniture
+dining tables > furniture
+coffee tables > furniture
+desks > furniture
+beds > furniture
+bunk beds > furniture
+cribs > furniture
 pillows
-blankets
-quilts
-bedsheets
+blankets > pillows
+quilts > pillows
+bedsheets > pillows
 curtains
-blinds
+blinds > curtains
 rugs
-cushions
+cushions > pillows
 lamps
-chandeliers
-ceiling fans
+chandeliers > lamps
+ceiling fans > lamps
 mirrors
-picture frames
-wall art
+picture frames > Art
+wall art > Art
 clocks
-alarm clocks
-shelves
-bookshelves
-cabinets
-drawers
-wardrobes
-dressers
-nightstands
-shoe racks
+alarm clocks > clocks
+shelves > furniture
+bookshelves > furniture
+cabinets > furniture
+drawers > furniture
+wardrobes > furniture
+dressers > furniture
+nightstands > furniture
+shoe racks > furniture
 coat hooks
 vases
 candles
 houseplant shelves
-wallpaper
-radiators
-air conditioners
-heaters
-doorbells
-light switches
-power outlets
+wallpaper > Abstract
+radiators > appliances
+air conditioners > appliances
+heaters > appliances
+doorbells > keys
+light switches > keys
+power outlets > keys
 keys
-locks
-padlocks
+locks > keys
+padlocks > keys
 # Kitchen and tableware
-refrigerators
-ovens
-stoves
-microwaves
-toasters
-blenders
-kettles
-coffee machines
-espresso machines
-dishwashers
-washing machines
-sinks
-faucets
-pots and pans
-frying pans
-cutting boards
-kitchen knives
-cutlery
-forks
-spoons
-chopsticks
-plates
-bowls
-cups
-mugs
-teacups
-glasses
-wine glasses
-jars
+refrigerators > appliances
+ovens > appliances
+stoves > appliances
+microwaves > appliances
+toasters > appliances
+blenders > appliances
+kettles > appliances
+coffee machines > appliances
+espresso machines > appliances
+dishwashers > appliances
+washing machines > appliances
+sinks > kitchenware
+faucets > kitchenware
+pots and pans > kitchenware
+frying pans > kitchenware
+cutting boards > kitchenware
+kitchen knives > kitchenware
+cutlery > kitchenware
+forks > kitchenware
+spoons > kitchenware
+chopsticks > kitchenware
+plates > kitchenware
+bowls > kitchenware
+cups > kitchenware
+mugs > kitchenware
+teacups > kitchenware
+glasses > kitchenware
+wine glasses > kitchenware
+jars > kitchenware
 bottles
-water bottles
-cans
-lunch boxes
-thermoses
-baking trays
-rolling pins
-whisks
-spatulas
-measuring cups
-kitchen utensils
-spice racks
-place settings
-tablecloths
-napkins
-dirty dishes
-leftovers
+water bottles > bottles
+cans > kitchenware
+lunch boxes > kitchenware
+thermoses > kitchenware
+baking trays > kitchenware
+rolling pins > kitchenware
+whisks > kitchenware
+spatulas > kitchenware
+measuring cups > kitchenware
+kitchen utensils > kitchenware
+spice racks > kitchenware
+place settings > kitchenware
+tablecloths > kitchenware
+napkins > kitchenware
+dirty dishes > kitchenware
+leftovers > Food
 # Food
-food
-meals
-breakfast
-brunch
-lunch
-dinner
-snacks
-desserts
-home cooking
-fine dining
-street food
-picnics
-barbecues
-buffets
-pizza
-burgers
-hot dogs
-sandwiches
-tacos
-burritos
-sushi
-ramen
-noodles
-pasta
-spaghetti
-lasagna
-dumplings
-rice
-fried rice
-curry
-stews
-soup
-salad
-steak
-roast chicken
-fried chicken
-chicken wings
-ribs
-sausages
-bacon
-ham
-eggs
-fried eggs
-omelettes
-pancakes
-waffles
-french toast
-cereal
-oatmeal
-yogurt
-granola
-bread
-loaves of bread
-baguettes
-croissants
-bagels
-donuts
-muffins
-cupcakes
-cookies
-brownies
-cakes
-birthday cakes
-wedding cakes
-cheesecake
-pies
-tarts
-pastries
-ice cream
-popsicles
-chocolate
-candy
-lollipops
-gummy bears
-popcorn
-chips
-french fries
-nachos
-pretzels
-nuts
-cheese
-cheese boards
-butter
-honey
-jam
-olive oil
-spices
-salt and pepper
-sauces
-ketchup
-seafood
-fish dishes
-oysters
-mussels
-caviar
-tofu
-vegetables
-tomatoes
-potatoes
-carrots
-onions
-garlic
-peppers
-chili peppers
-broccoli
-cauliflower
-cabbage
-lettuce
-spinach
-cucumbers
-zucchini
-eggplants
-pumpkins
-squash
-corn
-peas
-beans
-mushrooms on a plate
-avocados
-fruit
-fruit bowls
-apples
-bananas
-oranges
-lemons
-limes
-grapes
-strawberries
-blueberries
-raspberries
-cherries
-peaches
-pears
-plums
-watermelons
-melons
-pineapples
-mangoes
-kiwis
-coconuts
-pomegranates
-figs
-dates
-olives
-berries
-smoothies
-juice
-orange juice
-milk
-milkshakes
-coffee
-latte art
-espresso
-tea
-green tea
-bubble tea
-hot chocolate
-water
-soda
-lemonade
-beer
-wine
-red wine
-white wine
-champagne
-cocktails
-whiskey
-cocktail bars
-drinks
-baby food
-pet food
-groceries
-canned food
-frozen food
-takeout food
-food packaging
-food delivery
+food > Food
+meals > Food
+breakfast > Food
+brunch > Food
+lunch > Food
+dinner > Food
+snacks > Food
+desserts > Food
+home cooking > Food
+fine dining > restaurants
+street food > Food
+picnics > Food
+barbecues > Food
+buffets > Food
+pizza > Food
+burgers > Food
+hot dogs > Food
+sandwiches > Food
+tacos > Food
+burritos > Food
+sushi > Food
+ramen > Food
+noodles > Food
+pasta > Food
+spaghetti > Food
+lasagna > Food
+dumplings > Food
+rice > Food
+fried rice > Food
+curry > Food
+stews > Food
+soup > Food
+salad > Food
+steak > Food
+roast chicken > Food
+fried chicken > Food
+chicken wings > Food
+ribs > Food
+sausages > Food
+bacon > Food
+ham > Food
+eggs > Food
+fried eggs > Food
+omelettes > Food
+pancakes > Food
+waffles > Food
+french toast > Food
+cereal > Food
+oatmeal > Food
+yogurt > Food
+granola > Food
+bread > Food
+loaves of bread > Food
+baguettes > Food
+croissants > Food
+bagels > Food
+donuts > Food
+cupcakes > Food
+brownies > Food
+cakes > Food
+birthday cakes > Food
+wedding cakes > Food
+cheesecake > Food
+pies > Food
+tarts > Food
+pastries > Food
+ice cream > Food
+popsicles > Food
+candy > Food
+lollipops > Food
+gummy bears > Food
+popcorn > Food
+chips > Food
+french fries > Food
+nachos > Food
+pretzels > Food
+nuts > Food
+cheese > Food
+cheese boards > Food
+jam > Food
+olive oil > Food
+spices > Food
+salt and pepper > Food
+sauces > Food
+ketchup > Food
+seafood > Food
+fish dishes > Food
+oysters > Food
+mussels > Food
+caviar > Food
+tofu > Food
+vegetables > Food
+tomatoes > Food
+potatoes > Food
+carrots > Food
+onions > Food
+garlic > Food
+peppers > Food
+chili peppers > Food
+broccoli > Food
+cauliflower > Food
+cabbage > Food
+lettuce > Food
+spinach > Food
+cucumbers > Food
+zucchini > Food
+eggplants > Food
+pumpkins > Food
+squash > Food
+corn > Food
+peas > Food
+beans > Food
+mushrooms on a plate > Food
+avocados > Food
+fruit > Food
+fruit bowls > Food
+apples > Food
+bananas > Food
+oranges > Food
+lemons > Food
+limes > Food
+grapes > Food
+strawberries > Food
+blueberries > Food
+raspberries > Food
+cherries > Food
+pears > Food
+watermelons > Food
+melons > Food
+pineapples > Food
+mangoes > Food
+kiwis > Food
+coconuts > Food
+pomegranates > Food
+figs > Food
+dates > Food
+berries > Food
+smoothies > Drinks
+juice > Drinks
+orange juice > Drinks
+milk > Drinks
+milkshakes > Drinks
+coffee > Drinks
+latte art > Drinks
+espresso > Drinks
+tea > Drinks
+green tea > Drinks
+bubble tea > Drinks
+hot chocolate > Drinks
+water > Water
+soda > Drinks
+lemonade > Drinks
+beer > Drinks
+wine > Drinks
+red wine > Drinks
+white wine > Drinks
+champagne > Drinks
+cocktails > Drinks
+cocktail bars > restaurants
+drinks > Drinks
+baby food > Food
+pet food > pets
+groceries > Food
+canned food > Food
+frozen food > Food
+takeout food > Food
+food packaging > Food
+food delivery > Food
 # Clothing and accessories
 clothes
-outfits
-dresses
-wedding dresses
-evening gowns
-skirts
-shirts
-t-shirts
-blouses
-sweaters
-hoodies
-jackets
-leather jackets
-coats
-raincoats
-suits
-tuxedos
-uniforms
-jeans
-trousers
-shorts
-leggings
-pajamas
-swimsuits
-bikinis
-underwear
-socks
+outfits > clothes
+dresses > clothes
+wedding dresses > Celebrations
+evening gowns > clothes
+skirts > clothes
+shirts > clothes
+t-shirts > clothes
+blouses > clothes
+sweaters > clothes
+hoodies > clothes
+jackets > clothes
+leather jackets > clothes
+coats > clothes
+raincoats > clothes
+suits > clothes
+tuxedos > clothes
+uniforms > clothes
+jeans > clothes
+trousers > clothes
+shorts > clothes
+leggings > clothes
+pajamas > clothes
+swimsuits > clothes
+bikinis > clothes
+underwear > clothes
 shoes
-sneakers
-running shoes
-high heels
-boots
-sandals
-slippers
-flip flops
+sneakers > shoes
+running shoes > shoes
+high heels > shoes
+boots > shoes
+sandals > shoes
+slippers > shoes
+flip flops > shoes
 hats
-caps
-beanies
-helmets
-scarves
-gloves
-mittens
-ties
-bow ties
-belts
-sunglasses
+caps > hats
+beanies > hats
+helmets > hats
+scarves > clothes
+gloves > clothes
+ties > clothes
+bow ties > clothes
+belts > clothes
+sunglasses > eyeglasses
 eyeglasses
 watches
-wristwatches
+wristwatches > watches
 jewelry
-rings
-engagement rings
-necklaces
-earrings
-bracelets
-brooches
-crowns
-tiaras
+rings > jewelry
+engagement rings > jewelry
+necklaces > jewelry
+earrings > jewelry
+bracelets > jewelry
+brooches > jewelry
+crowns > jewelry
+tiaras > jewelry
 handbags
-purses
-wallets
+purses > handbags
+wallets > handbags
 backpacks
-suitcases
+suitcases > luggage
 luggage
-tote bags
-shopping bags
+tote bags > handbags
+shopping bags > handbags
 umbrellas
 costumes
-masks
-face masks
-traditional clothing
-kimonos
-saris
+masks > costumes
+face masks > costumes
+traditional clothing > clothes
+kimonos > clothes
+saris > clothes
 fashion
-fashion shows
-folded clothes
-laundry
+fashion shows > fashion
+folded clothes > clothes
+laundry > clothes
 sewing
-knitting
-yarn
-fabric
-buttons
-zippers
-hangers
+knitting > sewing
+yarn > sewing
+fabric > sewing
+zippers > sewing
+hangers > clothes
 # Vehicles and transport
-cars
-sports cars
-vintage cars
-classic cars
-electric cars
-race cars
-taxis
-police cars
-ambulances
-fire trucks
+cars > Cars
+sports cars > Cars
+vintage cars > Cars
+classic cars > Cars
+electric cars > Cars
+race cars > Cars
+taxis > Cars
+police cars > Cars
+ambulances > trucks
+fire trucks > trucks
 trucks
-pickup trucks
-vans
-camper vans
+pickup trucks > trucks
+vans > trucks
+camper vans > trucks
 buses
-school buses
-double decker buses
-trams
+school buses > buses
+double decker buses > buses
+trams > trains
 trains
-steam trains
-high speed trains
-subways
-railway tracks
+steam trains > trains
+high speed trains > trains
+subways > trains
+railway tracks > trains
 motorcycles
-scooters
-mopeds
+scooters > motorcycles
+mopeds > motorcycles
 bicycles
-mountain bikes
-electric scooters
-skateboards
-roller skates
+mountain bikes > bicycles
+electric scooters > motorcycles
+skateboards > skateboarding
+roller skates > skateboarding
 tractors
-bulldozers
-excavators
-forklifts
-golf carts
+bulldozers > construction sites
+excavators > construction sites
+forklifts > tractors
+golf carts > tractors
 boats
-sailboats
-yachts
-speedboats
-fishing boats
-canoes
-kayaks
-rowboats
-gondolas
-ferries
-cruise ships
-cargo ships
-container ships
-submarines
+sailboats > boats
+yachts > boats
+speedboats > boats
+fishing boats > boats
+canoes > boats
+kayaks > boats
+rowboats > boats
+gondolas > boats
+ferries > boats
+cruise ships > boats
+cargo ships > boats
+container ships > boats
+submarines > boats
 airplanes
-jets
-airliners
+jets > airplanes
+airliners > airplanes
 helicopters
 hot air balloons
-gliders
+gliders > airplanes
 drones
-rockets
-space shuttles
-satellites
-horse carriages
-wagons
+rockets > space
+space shuttles > space
+satellites > space
+horse carriages > horses
+wagons > carts
 carts
-shopping carts
-strollers
+shopping carts > carts
+strollers > carts
 wheelchairs
-car interiors
-dashboards
-steering wheels
-tires
-wheels
-license plates
-car engines
-car crashes
-flat tires
-parking meters
+car interiors > Cars
+dashboards > Cars
+steering wheels > Cars
+tires > Cars
+wheels > Cars
+license plates > Cars
+car engines > Cars
+car crashes > Cars
+flat tires > Cars
+parking meters > Signs
 # Electronics and technology
 computers
-laptops
-desktop computers
-computer monitors
-keyboards
-computer mice
-tablets
-smartphones
+laptops > computers
+desktop computers > computers
+computer monitors > computers
+keyboards > computers
+computer mice > computers
+tablets > mobile phones
+smartphones > mobile phones
 mobile phones
-old phones
-telephones
-smartwatches
+old phones > mobile phones
+telephones > mobile phones
+smartwatches > mobile phones
 headphones
-earbuds
-speakers
+earbuds > headphones
+speakers > headphones
 microphones
 cameras
-film cameras
-lenses
-tripods
-camcorders
+film cameras > cameras
+lenses > cameras
+tripods > cameras
+camcorders > cameras
 televisions
-projectors
-remote controls
-game consoles
-video game controllers
+projectors > televisions
+remote controls > televisions
+game consoles > video games
+video game controllers > video games
 video games
-circuit boards
-computer chips
+circuit boards > computers
+computer chips > computers
 cables
-chargers
-batteries
-power banks
-hard drives
-usb drives
-routers
-servers
-data centers
+chargers > cables
+batteries > cables
+power banks > cables
+hard drives > computers
+usb drives > computers
+routers > computers
+servers > computers
+data centers > computers
 printers
 scanners
 calculators
-radios
+radios > record players
 record players
-vinyl records
-cassette tapes
-cds
+vinyl records > record players
+cassette tapes > record players
 robots
-3d printers
-virtual reality headsets
-electric guitars
+3d printers > robots
+virtual reality headsets > video games
+electric guitars > guitars
 satellite dishes
 antennas
 security cameras
-light bulbs
-flashlights
-extension cords
-code on a screen
-computer screens
-phone screens
-spreadsheets
+light bulbs > lamps
+flashlights > lamps
+extension cords > cables
+code on a screen > screenshots
+computer screens > screenshots
+phone screens > screenshots
+spreadsheets > screenshots
 charts
-graphs
-infographics
-diagrams
-flowcharts
+graphs > charts
+infographics > Graphics
+diagrams > charts
+flowcharts > charts
 maps
-apps
-websites
-user interfaces
-error messages
-chat messages
-text messages
-emails
-video calls
-social media posts
-online shopping
+apps > screenshots
+websites > screenshots
+user interfaces > screenshots
+error messages > screenshots
+chat messages > screenshots
+text messages > screenshots
+emails > screenshots
+video calls > screenshots
+social media posts > screenshots
+online shopping > screenshots
 # Tools and hardware
 tools
-hammers
-screwdrivers
-wrenches
-pliers
-saws
-drills
-power tools
-toolboxes
-nails
-screws
-nuts and bolts
-tape measures
-ladders
-shovels
-rakes
-wheelbarrows
-lawn mowers
-garden hoses
-watering cans
-buckets
-brooms
-mops
-vacuum cleaners
-cleaning supplies
-trash cans
-recycling bins
+hammers > tools
+screwdrivers > tools
+wrenches > tools
+pliers > tools
+saws > tools
+drills > tools
+power tools > tools
+toolboxes > tools
+nails > tools
+screws > tools
+nuts and bolts > tools
+tape measures > tools
+ladders > tools
+shovels > tools
+rakes > tools
+wheelbarrows > carts
+lawn mowers > gardening
+garden hoses > gardening
+watering cans > gardening
+buckets > cleaning
+brooms > cleaning
+mops > cleaning
+vacuum cleaners > appliances
+cleaning supplies > cleaning
+trash cans > garbage
+recycling bins > garbage
 garbage
-litter
-cardboard boxes
+litter > garbage
+cardboard boxes > packages
 packages
-parcels
-shipping boxes
-pallets
+parcels > packages
+shipping boxes > packages
+pallets > packages
 ropes
-chains
-wires
+chains > ropes
+wires > cables
 pipes
-plumbing
-electrical panels
-paint cans
-paintbrushes
-paint rollers
-sandpaper
-glue
-tape
-scissors
-knives
-axes
+plumbing > pipes
+electrical panels > pipes
+paint cans > tools
+paintbrushes > tools
+paint rollers > tools
+sandpaper > tools
+glue > tools
+tape > tools
+scissors > tools
+knives > tools
+axes > tools
 firewood
-sewing machines
-irons
-ironing boards
+sewing machines > appliances
+irons > appliances
+ironing boards > appliances
 fire extinguishers
-first aid kits
+first aid kits > medicine
 # Documents, paper and text
 documents
-paper documents
-printed pages
-handwritten notes
+paper documents > documents
+printed pages > documents
+handwritten notes > handwriting
 handwriting
 letters
-envelopes
-postcards
+envelopes > letters
+postcards > letters
 greeting cards
-birthday cards
-invitations
-wedding invitations
+birthday cards > greeting cards
+invitations > greeting cards
+wedding invitations > greeting cards
 business cards
 receipts
-invoices
-bills
-bank statements
-tax forms
-forms
-contracts
+invoices > receipts
+bills > receipts
+bank statements > receipts
+tax forms > documents
+forms > documents
+contracts > documents
 certificates
-diplomas
-passports
+diplomas > certificates
+passports > id cards
 id cards
-driver licenses
-boarding passes
+driver licenses > id cards
+boarding passes > id cards
 tickets
-concert tickets
-train tickets
-coupons
-price tags
+concert tickets > tickets
+train tickets > trains
+coupons > receipts
+price tags > receipts
 labels
 barcodes
-qr codes
+qr codes > barcodes
 menus
-recipes
-shopping lists
+recipes > Food
+shopping lists > to-do lists
 to-do lists
-calendars
-planners
-notebooks
-diaries
-sticky notes
-notes on a whiteboard
-chalkboards
+calendars > to-do lists
+planners > to-do lists
+notebooks > handwriting
+diaries > handwriting
+sticky notes > handwriting
+notes on a whiteboard > whiteboards
+chalkboards > whiteboards
 whiteboards
-blackboards
+blackboards > whiteboards
 books
-open books
-book covers
-book pages
+open books > books
+book covers > books
+book pages > books
 magazines
 newspapers
 comics
-comic strips
-manga
-brochures
-flyers
-leaflets
+comic strips > comics
+manga > comics
+brochures > posters
+flyers > posters
+leaflets > posters
 posters
-movie posters
-banners
-signs
-neon signs
-shop signs
-billboards
-graffiti tags
+movie posters > posters
+banners > posters
+signs > Signs
+neon signs > Signs
+shop signs > Signs
+billboards > Signs
+graffiti tags > street art
 sheet music
-musical scores
-textbooks
-homework
-exam papers
-worksheets
-math equations
-scientific papers
-reports
-presentations
-slides
-resumes
-manuals
-instruction leaflets
+musical scores > sheet music
+textbooks > books
+homework > documents
+exam papers > documents
+worksheets > documents
+math equations > whiteboards
+scientific papers > documents
+reports > documents
+presentations > charts
+slides > charts
+resumes > documents
+manuals > documents
+instruction leaflets > documents
 blueprints
 floor plans
 architectural drawings
 technical drawings
-old maps
-globes
-atlases
+old maps > maps
+globes > maps
+atlases > maps
 stamps
-postage stamps
-coins
-banknotes
+postage stamps > stamps
+coins > money
+banknotes > money
 money
-credit cards
-checks
-wallets with cards
-pens
-pencils
-markers
-crayons
-erasers
-rulers
-staplers
-paper clips
-folders
-binders
-filing cabinets
-stacks of paper
-cardboard
-newspaper clippings
-scrapbooks
-photo albums
+credit cards > money
+checks > money
+wallets with cards > money
+pens > stationery
+pencils > stationery
+markers > stationery
+crayons > stationery
+erasers > stationery
+rulers > stationery
+staplers > stationery
+paper clips > stationery
+folders > stationery
+binders > stationery
+filing cabinets > furniture
+stacks of paper > documents
+newspaper clippings > documents
+scrapbooks > old photographs
+photo albums > old photographs
 old photographs
-polaroids
-film negatives
+polaroids > old photographs
+film negatives > old photographs
 # Products and shopping
-products
 product photos
-packshots
-packaging
+packshots > product photos
+packaging > product photos
 gift boxes
-gift wrapping
-presents
+gift wrapping > gift boxes
+presents > gift boxes
 cosmetics
-makeup
-lipstick
-nail polish
-perfume
-skincare products
-shampoo bottles
+makeup > cosmetics
+lipstick > cosmetics
+nail polish > cosmetics
+perfume > cosmetics
+skincare products > cosmetics
+shampoo bottles > soap
 soap
-toothbrushes
-toothpaste
-razors
-hair dryers
-combs
-hairbrushes
-towels
-bath tubs
-showers
-toilets
+toothbrushes > soap
+toothpaste > soap
+razors > soap
+hair dryers > appliances
+combs > soap
+hairbrushes > soap
+towels > soap
+bath tubs > Indoors
+showers > Indoors
+toilets > Indoors
 medicine
-pills
-vitamins
-syringes
-thermometers
-bandages
-cleaning products
-detergent
+pills > medicine
+vitamins > medicine
+syringes > medicine
+thermometers > medicine
+bandages > medicine
+cleaning products > cleaning
+detergent > cleaning
 furniture
-office supplies
+office supplies > stationery
 stationery
-school supplies
+school supplies > stationery
 sporting goods
 outdoor gear
-camping gear
+camping gear > camping
 kitchenware
 appliances
-gadgets
-accessories
 toys
-stuffed animals
-teddy bears
-dolls
-action figures
-toy cars
-model trains
-lego bricks
-building blocks
-puzzles
-jigsaw puzzles
+stuffed animals > toys
+teddy bears > toys
+dolls > toys
+action figures > toys
+toy cars > Cars
+model trains > trains
+lego bricks > toys
+building blocks > toys
+puzzles > board games
+jigsaw puzzles > board games
 board games
-playing cards
-chess
-dice
-balloons
-kites
-yo-yos
-rocking horses
-baby toys
-baby bottles
-diapers
-pacifiers
-car seats
-pet toys
-leashes
-collars
-bird cages
-fish tanks
-store shelves
+playing cards > board games
+chess > board games
+dice > board games
+balloons > toys
+kites > toys
+yo-yos > toys
+rocking horses > horses
+baby toys > toys
+baby bottles > Babies
+diapers > Babies
+pacifiers > Babies
+car seats > Babies
+pet toys > pets
+leashes > Dogs
+collars > Dogs
+bird cages > Birds
+fish tanks > sea life
+store shelves > shops
 vending machines
-cash registers
-price lists
+cash registers > receipts
+price lists > receipts
 sales
-shopping
-online orders
-unboxing
+shopping > shops
+online orders > screenshots
+unboxing > packages
 # People
-people
-crowds
-groups of people
-families
-couples
-friends
-children
-kids
-babies
-toddlers
-teenagers
-students
-adults
-elderly people
-grandparents
-men
-women
-boys
-girls
-twins
-portraits
-selfies
-group photos
-headshots
-close-up faces
-smiles
-laughing people
-crying babies
-sleeping people
+people > People
+crowds > People
+groups of people > People
+families > People
+couples > People
+friends > People
+children > People
+kids > People
+babies > Babies
+toddlers > Babies
+teenagers > People
+students > People
+adults > People
+elderly people > People
+grandparents > People
+men > People
+women > People
+boys > People
+girls > People
+twins > People
+portraits > Portraits
+selfies > Portraits
+group photos > People
+headshots > Portraits
+close-up faces > Portraits
+smiles > Portraits
+laughing people > People
+crying babies > Babies
+sleeping people > sleeping
 hands
-feet
-eyes
-lips
-hair
-beards
+feet > hands
+eyes > People
+lips > People
+hair > People
+beards > People
 tattoos
-piercings
-makeup looks
-hairstyles
-silhouettes of people
-people walking
-people sitting
-people working
-people eating
-people dancing
-people talking
-people reading
-people shopping
-people on phones
-workers
-construction workers
-doctors
-nurses
-chefs
-farmers
-soldiers
-police officers
-firefighters
-teachers
-scientists
-artists
-musicians
-singers
-dancers
-athletes
-models
-brides
-grooms
-tourists
-travelers
-hikers
-climbers
-cyclists
-runners
-swimmers
-surfers
-skiers
-skaters
-fishermen
-street performers
-clowns
-magicians
-monks
-priests
-royalty
-politicians
-protesters
-audiences
-spectators
-fans
+piercings > tattoos
+makeup looks > cosmetics
+hairstyles > People
+silhouettes of people > People
+people walking > People
+people sitting > People
+people working > People
+people eating > Food
+people dancing > dancing
+people talking > People
+people reading > People
+people shopping > shops
+people on phones > mobile phones
+workers > People
+construction workers > construction sites
+doctors > People
+nurses > People
+chefs > People
+farmers > People
+soldiers > People
+police officers > People
+firefighters > People
+teachers > People
+scientists > People
+artists > Art
+musicians > Concerts
+singers > Concerts
+dancers > dancing
+athletes > Sports
+models > fashion
+brides > People
+grooms > People
+tourists > travel
+travelers > hiking
+hikers > hiking
+climbers > Sports
+cyclists > bicycles
+runners > Sports
+swimmers > Sports
+surfers > Sports
+skiers > Sports
+skaters > skateboarding
+fishermen > fishing
+street performers > Concerts
+clowns > costumes
+magicians > plays
+monks > religious ceremonies
+priests > religious ceremonies
+royalty > People
+politicians > People
+protesters > protests
+audiences > Concerts
+spectators > Concerts
+fans > Concerts
 # Activities and hobbies
 travel
-road trips
-vacations
-sightseeing
+road trips > roads
+vacations > travel
+sightseeing > travel
 hiking
 camping
-backpacking
-mountain climbing
-rock climbing
-bouldering
+backpacking > camping
+mountain climbing > Mountains
+rock climbing > Sports
+bouldering > Sports
 fishing
-hunting
-boating
-sailing
-kayaking
-canoeing
-rafting
-swimming
-diving
-scuba diving
-snorkeling
-surfing
-windsurfing
-kitesurfing
-paddleboarding
-water skiing
-skiing
-snowboarding
-ice skating
-sledding
-snowball fights
-building snowmen
-running
-jogging
-marathons
-cycling
-mountain biking
-horse riding
+hunting > fishing
+boating > boats
+sailing > boats
+kayaking > boats
+canoeing > boats
+rafting > boats
+swimming > Sports
+diving > Sports
+scuba diving > Sports
+snorkeling > Sports
+surfing > Sports
+windsurfing > Sports
+kitesurfing > Sports
+paddleboarding > Sports
+water skiing > Sports
+skiing > Snow
+snowboarding > Snow
+ice skating > Sports
+sledding > Snow
+snowball fights > Snow
+building snowmen > Snow
+running > Sports
+jogging > Sports
+marathons > Sports
+cycling > bicycles
+mountain biking > bicycles
+horse riding > horses
 skateboarding
-rollerblading
-walking
-dog walking
+rollerblading > skateboarding
+walking > hiking
+dog walking > Dogs
 gardening
-cooking
-baking
-grilling
-eating
-drinking
-reading
-writing
-studying
-working
-typing
-drawing
-painting
-sculpting
-pottery making
-photography
-filming
-crafts
-woodworking
-embroidery
-crocheting
-quilting
+cooking > Food
+baking > Food
+grilling > Food
+eating > Food
+drinking > Drinks
+reading > books
+writing > handwriting
+studying > books
+working > computers
+typing > computers
+drawing > Art
+painting > Art
+sculpting > Art
+pottery making > Art
+photography > cameras
+filming > cameras
+crafts > Art
+woodworking > tools
+embroidery > sewing
+crocheting > sewing
+quilting > sewing
 origami
-calligraphy practice
-playing music
-singing
+calligraphy practice > Art
+playing music > Concerts
+singing > Concerts
 dancing
-ballet
+ballet > dancing
 yoga
-meditation
-pilates
-working out
-weightlifting
-stretching
-boxing
-martial arts
-karate
-judo
-fencing
-wrestling
-archery
-shooting
-playing games
-video gaming
-board gaming
-card games
-playing chess
-shopping trips
+meditation > yoga
+pilates > yoga
+working out > Sports
+weightlifting > Sports
+stretching > Sports
+boxing > Sports
+martial arts > Sports
+karate > Sports
+judo > Sports
+fencing > Sports
+wrestling > Sports
+archery > Sports
+shooting > Sports
+playing games > board games
+video gaming > video games
+board gaming > board games
+card games > board games
+playing chess > board games
+shopping trips > shops
 cleaning
-housework
-doing laundry
+housework > cleaning
+doing laundry > clothes
 moving house
-renovating
+renovating > construction sites
 decorating
-dressing up
-putting on makeup
+dressing up > costumes
+putting on makeup > cosmetics
 haircuts
-sunbathing
-relaxing
+sunbathing > Beach
+relaxing > sleeping
 sleeping
-napping
-playing
-playing in the park
+napping > sleeping
+playing in the park > parks
 children playing
-pets playing
+pets playing > pets
 feeding animals
-bird watching
-stargazing
+bird watching > Birds
+stargazing > Night
 volunteering
-celebrating
-partying
-toasting
-blowing out candles
-opening presents
-graduating
-commuting
-driving
-flying
+celebrating > Celebrations
+partying > Celebrations
+toasting > Drinks
+blowing out candles > Celebrations
+opening presents > gift boxes
+graduating > Celebrations
+commuting > travel
+driving > Cars
+flying > airplanes
 waiting in line
 queues
 meetings
-interviews
-classes
-lectures
-conferences
+interviews > meetings
+classes > meetings
+lectures > meetings
+conferences > meetings
 # Sports
-sports
-soccer
-football
-american football
-basketball
-baseball
-softball
-volleyball
-beach volleyball
-tennis
-table tennis
-badminton
-golf
-hockey
-ice hockey
-field hockey
-rugby
-cricket
-lacrosse
-handball
-water polo
-bowling
-billiards
-darts
-gymnastics
-figure skating
-track and field
-long jump
-high jump
-pole vault
-hurdles
-sprinting
-triathlons
-rowing
-canoe racing
-motor racing
-formula one
-motocross
-bmx
-rodeos
-horse racing
-dog shows
-bullfights
-sumo
-esports
-sports fans
-sports trophies
-medals
-scoreboards
-referees
-goalkeepers
-balls
-soccer balls
-basketballs
-tennis rackets
-baseball bats
-golf clubs
-skis
-snowboards
-surfboards
-bicycle helmets
-jerseys
-team photos
+sports > Sports
+soccer > Sports
+football > Sports
+american football > Sports
+basketball > Sports
+baseball > Sports
+softball > Sports
+volleyball > Sports
+beach volleyball > Beach
+tennis > Sports
+table tennis > Sports
+badminton > Sports
+golf > Sports
+hockey > Sports
+ice hockey > Sports
+field hockey > Sports
+rugby > Sports
+cricket > Sports
+lacrosse > Sports
+handball > Sports
+water polo > Sports
+bowling > Sports
+billiards > Sports
+darts > Sports
+gymnastics > Sports
+figure skating > Sports
+track and field > Sports
+long jump > Sports
+high jump > Sports
+pole vault > Sports
+hurdles > Sports
+sprinting > Sports
+triathlons > Sports
+rowing > boats
+canoe racing > boats
+motor racing > Cars
+formula one > Cars
+motocross > motorcycles
+bmx > bicycles
+rodeos > Sports
+horse racing > horses
+dog shows > Dogs
+bullfights > Sports
+sumo > Sports
+esports > video games
+sports fans > Concerts
+sports trophies > Sports
+medals > Sports
+scoreboards > Sports
+referees > Sports
+goalkeepers > Sports
+balls > Sports
+soccer balls > Sports
+basketballs > Sports
+tennis rackets > Sports
+baseball bats > Sports
+golf clubs > Sports
+skis > Sports
+snowboards > Sports
+surfboards > Sports
+bicycle helmets > hats
+jerseys > Sports
+team photos > Sports
 # Events and occasions
-events
-parties
-birthday parties
-weddings
-wedding ceremonies
-wedding receptions
-engagements
-anniversaries
-graduations
-proms
-baby showers
-funerals
-christenings
-bar mitzvahs
-holidays
-christmas
-christmas trees
-christmas lights
-christmas markets
-santa claus
-halloween
-halloween costumes
-jack o lanterns
-easter
-easter eggs
-thanksgiving
-new year
-chinese new year
-lunar new year
-diwali
-hanukkah
-ramadan
-eid
-carnival
-mardi gras
-parades
-festivals
-music festivals
-concerts
-rock concerts
-live music
-djs
-operas
+parties > Celebrations
+birthday parties > Celebrations
+weddings > Celebrations
+wedding ceremonies > Celebrations
+wedding receptions > Celebrations
+engagements > Celebrations
+anniversaries > Celebrations
+graduations > Celebrations
+proms > Celebrations
+baby showers > Celebrations
+funerals > religious ceremonies
+christenings > religious ceremonies
+bar mitzvahs > religious ceremonies
+holidays > Celebrations
+christmas > Celebrations
+christmas trees > Celebrations
+christmas lights > Celebrations
+christmas markets > markets
+santa claus > Celebrations
+halloween > Celebrations
+halloween costumes > costumes
+jack o lanterns > Celebrations
+easter > Celebrations
+easter eggs > Celebrations
+thanksgiving > Celebrations
+new year > Celebrations
+chinese new year > Celebrations
+lunar new year > Celebrations
+diwali > Celebrations
+hanukkah > Celebrations
+ramadan > Celebrations
+eid > Celebrations
+carnival > Celebrations
+mardi gras > Celebrations
+parades > Celebrations
+festivals > Celebrations
+music festivals > Concerts
+concerts > Concerts
+rock concerts > Concerts
+live music > Concerts
+djs > Concerts
+operas > plays
 plays
-musicals
-ballets
-circuses
-fairs
-county fairs
-conventions
+musicals > plays
+ballets > plays
+circuses > plays
+fairs > trade shows
+county fairs > trade shows
+conventions > trade shows
 trade shows
-sports events
+sports events > Celebrations
 protests
-rallies
-ceremonies
-award ceremonies
+rallies > protests
+ceremonies > Celebrations
+award ceremonies > Celebrations
 religious ceremonies
-prayers
-picnics in the park
-family gatherings
-reunions
-dinner parties
-cookouts
-camp fires
-bonfires
-fireworks displays
-light shows
+prayers > religious ceremonies
+picnics in the park > parks
+family gatherings > Celebrations
+reunions > Celebrations
+dinner parties > Food
+cookouts > Food
+camp fires > camping
+bonfires > fire
+fireworks displays > Celebrations
+light shows > Celebrations
 # Art and visual media
-art
-artworks
-paintings
-oil paintings
-watercolor paintings
-acrylic paintings
-abstract paintings
-landscape paintings
-portrait paintings
-still life paintings
-religious paintings
-icons
-frescoes
-murals on walls
+art > Art
+artworks > Art
+paintings > Art
+oil paintings > Art
+watercolor paintings > Art
+acrylic paintings > Art
+abstract paintings > Art
+landscape paintings > Art
+portrait paintings > Art
+still life paintings > Art
+religious paintings > Art
+icons > Art
+frescoes > Art
+murals on walls > street art
 street art
-graffiti
+graffiti > street art
 drawings
-pencil drawings
-charcoal drawings
-ink drawings
-sketches
-doodles
-cartoons
-caricatures
-illustrations
-children's drawings
-children's book illustrations
-digital art
-pixel art
-vector art
-3d renders
-concept art
-fantasy art
-anime
-animation stills
+pencil drawings > drawings
+charcoal drawings > drawings
+ink drawings > drawings
+sketches > drawings
+doodles > drawings
+cartoons > Graphics
+caricatures > Graphics
+illustrations > Graphics
+children's drawings > Graphics
+children's book illustrations > Graphics
+digital art > Graphics
+pixel art > Graphics
+vector art > Graphics
+3d renders > Graphics
+concept art > Graphics
+fantasy art > Art
+anime > Graphics
+animation stills > Graphics
 prints
-woodcuts
-engravings
-etchings
-lithographs
-screen prints
-linocuts
-posters on walls
+woodcuts > prints
+engravings > prints
+etchings > prints
+lithographs > prints
+screen prints > prints
+linocuts > prints
+posters on walls > posters
 collages
 mosaics
-stained glass windows
-tapestries
+stained glass windows > stained glass
+tapestries > textiles
 textiles
-embroidered fabric
-quilts on display
-rugs and carpets
-patterns
-geometric patterns
-floral patterns
-abstract art
-modern art
-contemporary art
-pop art
-minimalist art
-surrealist art
-impressionist paintings
-renaissance art
-classical art
-ancient art
-cave paintings
-folk art
-tribal art
-islamic art
-asian art
-chinese paintings
-japanese prints
+embroidered fabric > textiles
+quilts on display > textiles
+rugs and carpets > rugs
+patterns > Abstract
+geometric patterns > Abstract
+floral patterns > Flowers
+abstract art > Abstract
+modern art > Art
+contemporary art > Art
+pop art > Art
+minimalist art > Art
+surrealist art > Art
+impressionist paintings > Art
+renaissance art > Art
+classical art > Art
+ancient art > Art
+cave paintings > Art
+folk art > Art
+tribal art > Art
+islamic art > Art
+asian art > Art
+chinese paintings > Art
+japanese prints > prints
 calligraphy
-lettering
-typography
-logos
-icons and symbols
-emojis
-stickers
-clip art
-memes
+lettering > calligraphy
+typography > calligraphy
+logos > Graphics
+icons and symbols > Graphics
+emojis > Graphics
+stickers > Graphics
+clip art > Graphics
+memes > Graphics
 sculptures
-marble sculptures
-bronze sculptures
-wood carvings
-stone carvings
-statues in museums
-busts
-reliefs
-installations
-ceramics
+marble sculptures > sculptures
+bronze sculptures > sculptures
+wood carvings > sculptures
+stone carvings > sculptures
+statues in museums > sculptures
+busts > sculptures
+reliefs > sculptures
+installations > sculptures
+ceramics > pottery
 pottery
-porcelain
-vases on display
-glass art
-jewelry design
-masks on display
-puppets
-figurines
+porcelain > pottery
+vases on display > vases
+glass art > pottery
+jewelry design > jewelry
+masks on display > costumes
+puppets > toys
+figurines > toys
 models and miniatures
-dioramas
-photographs
+dioramas > models and miniatures
 black and white photos
-vintage photos
-sepia photos
-film photography
-long exposure photography
+vintage photos > old photographs
+sepia photos > old photographs
+film photography > old photographs
+long exposure photography > long exposures
 macro photography
-aerial photography
-fashion photography
-street photography
-wildlife photography
-food photography
-product photography
-architectural photography
-portraits in a studio
+aerial photography > aerial views
+fashion photography > fashion
+street photography > City
+wildlife photography > Wildlife
+food photography > Food
+product photography > product photos
+architectural photography > Architecture
+portraits in a studio > Portraits
 studio lighting
-backdrops
-wallpapers
-gradients
-textures
-close-ups
-patterns in nature
+wallpapers > Abstract
+gradients > Abstract
+patterns in nature > Abstract
 # Music and performance
 musical instruments
 guitars
-acoustic guitars
-bass guitars
+acoustic guitars > guitars
+bass guitars > guitars
 pianos
-grand pianos
-keyboards and synthesizers
-violins
-cellos
-double basses
-harps
-drums
-drum kits
-trumpets
-trombones
-saxophones
-clarinets
-flutes
-accordions
-harmonicas
-ukuleles
-banjos
-bagpipes
-xylophones
-orchestras
-choirs
-bands
-rock bands
-jazz bands
-marching bands
-buskers
-stages
-stage lighting
-recording studios
-microphones on stage
-headphones on a desk
-sound mixers
+grand pianos > pianos
+keyboards and synthesizers > pianos
+violins > musical instruments
+cellos > musical instruments
+double basses > musical instruments
+harps > musical instruments
+drums > musical instruments
+drum kits > musical instruments
+trumpets > musical instruments
+trombones > musical instruments
+saxophones > musical instruments
+clarinets > musical instruments
+flutes > musical instruments
+accordions > musical instruments
+harmonicas > musical instruments
+ukuleles > guitars
+banjos > guitars
+bagpipes > musical instruments
+xylophones > musical instruments
+orchestras > Concerts
+choirs > Concerts
+bands > Concerts
+rock bands > Concerts
+jazz bands > Concerts
+marching bands > Concerts
+buskers > Concerts
+stages > Concerts
+stage lighting > Concerts
+recording studios > Indoors
+microphones on stage > Concerts
+headphones on a desk > headphones
+sound mixers > Indoors
 # Abstract and misc
-colors
-light and shadow
-symmetry
-minimalism
 texture of wood
 texture of stone
-rust
 peeling paint
 broken glass
-smoke
 fire
-flames
+flames > fire
 steam
-water drops
-splashes
+water drops > Water
+splashes > Water
 bubbles
 ice cubes
-glitter
-confetti
-ribbons
+glitter > Celebrations
+confetti > Celebrations
+ribbons > Celebrations
 flags
-national flags
-maps on a wall
-signs and symbols
+national flags > flags
+maps on a wall > maps
 arrows
 numbers
-letters of the alphabet
-text
-handwritten text
-words
+letters of the alphabet > calligraphy
+handwritten text > handwriting
 quotes
 screenshots
 pets
 farm animals
-wild animals
+wild animals > Wildlife
 insects
 sea life
-reptiles
-nature
-outdoors
-indoors
-urban scenes
-rural scenes
-holiday decorations
-decorations
-lights
-lanterns
-paper lanterns
-candles on a table
-flowers in a vase
-fruit on a table
-breakfast in bed
-coffee and books
-workspaces
-desk setups
-messy rooms
-clean rooms
-empty rooms
-abandoned buildings
-old cars
-rusty cars
-junkyards
+reptiles > Wildlife
+urban scenes > City
+rural scenes > landscapes
+holiday decorations > Celebrations
+decorations > Celebrations
+lanterns > lamps
+paper lanterns > lamps
+candles on a table > candles
+flowers in a vase > Flowers
+fruit on a table > Food
+breakfast in bed > Food
+coffee and books > Food
+workspaces > Indoors
+desk setups > Indoors
+messy rooms > Indoors
+clean rooms > Indoors
+empty rooms > Indoors
+abandoned buildings > Architecture
+old cars > Cars
+rusty cars > Cars
+junkyards > Cars
 graveyards
-war memorials
-military vehicles
-tanks
-warships
+war memorials > Architecture
+military vehicles > trucks
+tanks > trucks
+warships > boats
 weapons
-guns
-swords
-armor
-knights
-medieval scenes
+guns > weapons
+swords > weapons
+armor > weapons
+knights > weapons
+medieval scenes > history
 history
-archaeology
+archaeology > history
 dinosaurs
-dinosaur skeletons
+dinosaur skeletons > dinosaurs
 skeletons
-skulls
+skulls > skeletons
 space
-planets
-galaxies
-astronauts
-telescopes
-microscopes
+planets > space
+galaxies > space
+astronauts > space
+telescopes > space
+microscopes > science experiments
 science experiments
-chemistry
-test tubes
-medical scans
-x-rays
-anatomy
-babies sleeping
-pregnancy
-maternity photos
-newborns
-family portraits
-school photos
-yearbooks
-id photos
-passport photos
+chemistry > science experiments
+test tubes > science experiments
+medical scans > skeletons
+x-rays > skeletons
+anatomy > skeletons
+babies sleeping > Babies
+pregnancy > Babies
+maternity photos > Babies
+newborns > Babies
+family portraits > Portraits
+school photos > Portraits
+yearbooks > Portraits
+id photos > id cards
+passport photos > id cards
 """
 }

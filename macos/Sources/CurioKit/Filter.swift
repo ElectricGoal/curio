@@ -127,13 +127,15 @@ public struct FilterVerdict: Equatable, Sendable {
     /// The step has no words yet, so it let everything through.
     case inactive
     /// Matched against the search index: how much better than "a photo" the
-    /// description fits, and how much the step's strictness needs.
-    case description(lead: Float, needed: Float)
+    /// description fits, how much the step's strictness needs, and how much
+    /// better the image's best built-in label fits than the description (nil
+    /// when built-in labels were not scored).
+    case description(lead: Float, needed: Float, behindLabel: Float?)
     /// The decision model's answer: how sure it is the image fits, and how sure it must be.
     case model(alias: String, yes: Double, needed: Double)
     /// A model step whose model has not looked at this image (or cannot read
     /// it), so the description decided for now.
-    case notLookedAt(alias: String, unreadable: Bool, lead: Float, needed: Float)
+    case notLookedAt(alias: String, unreadable: Bool, lead: Float, needed: Float, behindLabel: Float?)
   }
 
   public let step: UUID
@@ -167,6 +169,22 @@ public struct FilterRun: Equatable, Sendable {
   /// ("blurry", "on a white background") alike.
   public static let baseline = "a photo"
 
+  /// Scored after the steps: a description must also fit an image nearly as
+  /// well as the image's best built-in label. Keeps screenshots and documents
+  /// out of "a dog" or "a screenshot" when something else describes them better.
+  public static let labels = (Labels.tags + Labels.junk).map(\.prompt)
+  // shortcut: measured on 475 Commons images and the 88-image sample album with
+  // both models; tune on real libraries if needed. At 0.05 a label meaning the
+  // same thing ("Dogs" for "a dog") already took real puppy photos out.
+  /// How much better the best built-in label may fit than the description.
+  public static let labelGap: Float = 0.08
+
+  /// Whether a description fits an image: clearly better than `baseline`, and
+  /// not clearly worse than the image's best built-in label.
+  static func fits(lead: Float, needed: Float, behindLabel: Float?) -> Bool {
+    lead >= needed && (behindLabel ?? 0) <= labelGap
+  }
+
   public let all: [String]
   /// One per step, in order.
   public let stages: [Stage]
@@ -196,8 +214,8 @@ public struct FilterRun: Equatable, Sendable {
   }
 
   /// Runs `steps` over images scored against `baseline` first, then one prompt
-  /// per active step, in order. With `among`, images not in it (moved or
-  /// deleted since indexing) are left out from the start.
+  /// per active step, in order, then optionally `labels`. With `among`, images
+  /// not in it (moved or deleted since indexing) are left out from the start.
   ///
   /// A model step goes by its own model's answer in `answers` (keyed by model)
   /// for each image that has one, and by the description for the rest. Steps
@@ -209,6 +227,11 @@ public struct FilterRun: Equatable, Sendable {
     let width = scores.prompts
     let rows = scores.paths.indices
     let base = rows.map { scores.scores[$0 * width] }
+    // Columns after the steps' are built-in labels, when they were scored.
+    let firstLabel = 1 + steps.filter(\.isActive).count
+    let bestLabel: [Float?] = rows.map { row in
+      firstLabel < width ? scores.scores[(row * width + firstLabel)..<((row + 1) * width)].max() : nil
+    }
     var column = 1
     var current = rows.filter { among?.contains(scores.paths[$0]) ?? true }
     let all = current.map { scores.paths[$0] }
@@ -234,7 +257,9 @@ public struct FilterRun: Equatable, Sendable {
       var unchecked: [Int] = []
       for row in current {
         let path = scores.paths[row]
-        let lead = scores.scores[row * width + index] - base[row]
+        let score = scores.scores[row * width + index]
+        let lead = score - base[row]
+        let behind = bestLabel[row].map { $0 - score }
         let evidence: FilterVerdict.Evidence
         let matched: Bool
         if let alias = step.model {
@@ -244,12 +269,13 @@ public struct FilterRun: Equatable, Sendable {
           } else {
             let cannotRead = unreadable.contains(path)
             if !cannotRead { unchecked.append(row) }
-            evidence = .notLookedAt(alias: alias, unreadable: cannotRead, lead: lead, needed: needed)
-            matched = lead >= needed
+            evidence = .notLookedAt(
+              alias: alias, unreadable: cannotRead, lead: lead, needed: needed, behindLabel: behind)
+            matched = Self.fits(lead: lead, needed: needed, behindLabel: behind)
           }
         } else {
-          evidence = .description(lead: lead, needed: needed)
-          matched = lead >= needed
+          evidence = .description(lead: lead, needed: needed, behindLabel: behind)
+          matched = Self.fits(lead: lead, needed: needed, behindLabel: behind)
         }
         let stays = step.action == .keep ? matched : !matched
         if stays { kept.append(row) } else { dropped.append(row) }

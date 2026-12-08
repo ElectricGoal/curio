@@ -480,17 +480,23 @@ private struct TracePanel: View {
       studio.decisionModels.first { $0.alias == alias }?.name ?? DecisionCatalog.entry(alias)?.name ?? alias
     }
     func lead(_ value: Float) -> String { String(format: "%+.3f", value) }
+    // Mentions the built-in label only when it decided.
+    func byDescription(_ value: Float, _ needed: Float, _ behind: Float?) -> String {
+      let base = "\(lead(value)) over a plain photo, \(lead(needed)) needed"
+      guard let behind, behind > FilterRun.labelGap else { return base }
+      return base + "; a built-in label fits \(lead(behind)) better, \(lead(FilterRun.labelGap)) allowed"
+    }
     let fits = verdict.matched ? "Fits the description" : "Does not fit the description"
     switch verdict.evidence {
     case .inactive:
       return "The step has no words yet, so everything passes."
-    case .description(let value, let needed):
-      return "\(fits): \(lead(value)) over a plain photo, \(lead(needed)) needed (\(studio.indexStatus?.modelName ?? "search index"))."
+    case .description(let value, let needed, let behind):
+      return "\(fits): \(byDescription(value, needed, behind)) (\(studio.indexStatus?.modelName ?? "search index"))."
     case .model(let alias, let yes, let needed):
       return "\(fits): \(name(alias)) is \(Int((yes * 100).rounded()))% sure, \(Int((needed * 100).rounded()))% needed."
-    case .notLookedAt(let alias, let unreadable, let value, let needed):
+    case .notLookedAt(let alias, let unreadable, let value, let needed, let behind):
       let why = unreadable ? "\(name(alias)) cannot read this file" : "\(name(alias)) has not looked yet"
-      return "\(why); by description for now: \(lead(value)) over a plain photo, \(lead(needed)) needed."
+      return "\(why); by description for now: \(byDescription(value, needed, behind))."
     }
   }
 }

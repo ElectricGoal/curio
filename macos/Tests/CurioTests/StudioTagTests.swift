@@ -155,6 +155,39 @@ final class StudioTagTests: XCTestCase {
     XCTAssertEqual(studio.displayName(of: mine).count, Studio.tagNameLimit)
   }
 
+  func testALegacyDuplicateNameCanBeKeptButNotTakenFromAnother() async throws {
+    let studio = try await studio()
+    // Older files could hold names that clash: two user tags in different case, and one equal to a built-in.
+    studio.tagPreferences = [
+      TagPreference(id: "album:a", name: "Beach", description: "sand"),
+      TagPreference(id: "album:b", name: "beach", description: "waves"),
+      TagPreference(id: "album:c", name: "Food", description: "dinner"),
+    ]
+    let a = try XCTUnwrap(studio.tagPreferences[0].label), c = try XCTUnwrap(studio.tagPreferences[2].label)
+    XCTAssertNil(studio.tagNameProblem("Beach", except: a.id), "keeping its own name is fine")
+    XCTAssertNil(studio.tagNameProblem("Food", except: c.id))
+    XCTAssertEqual(studio.tagNameProblem("beach", except: a.id), "There is already a tag called beach.")
+
+    studio.renameTag(a, to: "Beach")
+    studio.editTagDescription(a, to: "sand and dunes")
+    XCTAssertEqual(studio.tagPreferences.first { $0.id == a.id }?.description, "sand and dunes")
+    studio.renameTag(a, to: "Food")
+    XCTAssertEqual(studio.displayName(of: a), "Beach", "another tag's name is still refused")
+  }
+
+  func testALongSearchKeepsItsWholeTextAsTheDescription() async throws {
+    let studio = try await studio()
+    let search = String(repeating: "a", count: 39) + " " + String(repeating: "b", count: 20)
+    XCTAssertEqual(search.count, 60)
+    studio.query = "  " + search + " "
+    studio.submitSearch()
+    try await wait("the search") { studio.results?.kind == .text }
+    studio.addSearchAsTag()
+    let tag = try XCTUnwrap(studio.tagPreferences.last)
+    XCTAssertEqual(tag.name, String(repeating: "a", count: 39), "cut at the limit, with no trailing space")
+    XCTAssertEqual(tag.description, search)
+  }
+
   func testHidingTheSelectedTagShowsAllPhotos() async throws {
     let studio = try await studio()
     let beach = try XCTUnwrap(studio.tagEntries.first { $0.name == "Beach" }).label

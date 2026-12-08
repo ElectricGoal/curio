@@ -213,7 +213,10 @@ struct LibraryView: View {
   /// The user's tags and the folder's most common ones, pinned first; choosing
   /// one shows only its photos, choosing it again shows them all.
   @ViewBuilder private var tagRow: some View {
-    let row = studio.tagRow
+    let hiddenCount = studio.tagEntries.filter(\.hidden).count
+    let row = studio.tagRow(
+      width: tagRowWidth, chipWidth: Self.chipWidth,
+      trailing: Self.trailing(hidden: hiddenCount, more: studio.tagEntries.count))
     if row.chips.isEmpty, row.hidden.isEmpty, studio.isCurating, studio.curation == nil {
       Text("Tagging your photos…").font(.swissCaption).foregroundStyle(Theme.mutedForeground)
     } else if !row.chips.isEmpty || !row.hidden.isEmpty || studio.hasIndex {
@@ -257,11 +260,38 @@ struct LibraryView: View {
           }
       }
       .accessibilityElement(children: .contain).accessibilityLabel("Tags")
+      .background(GeometryReader { geometry in
+        Color.clear
+          .onAppear { tagRowWidth = geometry.size.width }
+          .onChange(of: geometry.size.width) { tagRowWidth = geometry.size.width }
+      })
       // A tag under "N more" has no chip to point at: its editor points at the row.
       .popover(isPresented: editingAny(row.more), arrowEdge: .bottom) {
         if let entry = row.more.first(where: { isEditing($0) }) { tagEditor(entry) }
       }
     }
+  }
+
+  @State private var tagRowWidth: CGFloat = 0
+
+  /// A chip's width, measured the way `Chip` draws it (bold, as when selected), with a little to spare.
+  private static func chipWidth(_ entry: TagEntry) -> CGFloat {
+    let title = min(textWidth(entry.name, bold: true), Chip.maxTitleWidth)
+    let icons: CGFloat = (entry.pinned ? 16 : 0) + (entry.isUser ? 16 : 0)
+    return title + Theme.Space.xs + textWidth(Format.count(entry.count)) + icons + 2 * (Theme.Space.s + 2) + 6
+  }
+
+  /// Room the last row keeps for "N more", "N hidden" and + Tag.
+  private static func trailing(hidden: Int, more: Int) -> CGFloat {
+    let menu = { (title: String) in textWidth(title) + 24 + Theme.Space.s }
+    return menu("\(more) more") + (hidden > 0 ? menu("\(hidden) hidden") : 0)
+      + textWidth("Tag") + 16 + 2 * (Theme.Space.s + 2) + Theme.Space.s
+  }
+
+  private static func textWidth(_ text: String, bold: Bool = false) -> CGFloat {
+    let size = NSFont.preferredFont(forTextStyle: .callout).pointSize
+    let font = NSFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular)
+    return ceil((text as NSString).size(withAttributes: [.font: font]).width)
   }
 
   /// Rename, hide, pin and (for the user's own) edit and remove: a chip's context menu

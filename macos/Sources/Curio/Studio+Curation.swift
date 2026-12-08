@@ -41,6 +41,68 @@ extension Studio {
     .sorted { ($0.pinned ? 1 : 0, $0.count, $1.name) > ($1.pinned ? 1 : 0, $1.count, $0.name) }
   }
 
+  /// The tag row: chips that fit in `tagRows` rows of `width` (pinned first, then by count),
+  /// the rest in an "N more" menu, hidden ones in their own. `chipWidth` measures a chip and
+  /// `trailing` is what the last row keeps free for the menus and + Tag. The selected tag and
+  /// the newest of the user's tags always get a chip, so a tag just added is seen at once.
+  /// Before the width is known (0), the first `visibleTags` get chips. `entries` saves sorting
+  /// `tagEntries` again when the caller has them.
+  func tagRow(
+    entries: [TagEntry]? = nil, width: CGFloat = 0, chipWidth: (TagEntry) -> CGFloat = { _ in 0 },
+    trailing: CGFloat = 0
+  ) -> (chips: [TagEntry], more: [TagEntry], hidden: [TagEntry]) {
+    let entries = entries ?? tagEntries
+    let shown = entries.filter { !$0.hidden }
+    let promoted = Set(
+      [results?.label?.id, tagPreferences.last(where: { $0.description != nil })?.id].compactMap { $0 })
+    // The promoted ones first, so they always find room; shown in the usual order below.
+    let candidates = shown.filter { promoted.contains($0.label.id) } + shown.filter { !promoted.contains($0.label.id) }
+    var fitted = Set<String>()
+    if width <= 0 {
+      fitted = Set(candidates.prefix(Self.visibleTags).map(\.label.id))
+    } else {
+      // Rows are filled in display order, so pack the chosen set again whenever it grows.
+      func fits(_ ids: Set<String>) -> Bool {
+        var row = 1, x: CGFloat = 0
+        for entry in shown where ids.contains(entry.label.id) {
+          let w = min(chipWidth(entry), width)
+          if x > 0, x + Theme.Space.s + w > width { row += 1; x = 0 }
+          x += (x > 0 ? Theme.Space.s : 0) + w
+        }
+        return row < Self.tagRows || (row == Self.tagRows && x + Theme.Space.s + trailing <= width)
+      }
+      for entry in candidates {
+        let next = fitted.union([entry.label.id])
+        if fits(next) { fitted = next } else if promoted.contains(entry.label.id) { fitted = next } else { break }
+      }
+    }
+    return (
+      shown.filter { fitted.contains($0.label.id) }, shown.filter { !fitted.contains($0.label.id) },
+      entries.filter(\.hidden)
+    )
+  }
+
+  /// At most this many rows of tag chips, so the photos stay in view at the smallest window.
+  static let tagRows = 3
+  static let visibleTags = 10
+
+  /// "1 hidden tag" / "3 hidden tags", for VoiceOver.
+  static func hiddenTagsLabel(_ count: Int) -> String {
+    "\(Format.count(count)) hidden tag" + (count == 1 ? "" : "s")
+  }
+
+  /// What a tag or album with no photos says: nothing fits, or (only while photos still
+  /// wait to be indexed) they appear once indexed, with a way to index them.
+  func emptyTagState(_ title: String) -> (title: String, message: String, offersIndexing: Bool) {
+    if isIndexing {
+      return ("Nothing here yet", "Photos matching “\(title)” appear here as they finish indexing.", false)
+    }
+    if hasIndex, (indexStatus?.pending ?? 0) == 0 {
+      return ("No matches", "No photos in this album match “\(title)”.", false)
+    }
+    return ("Nothing here yet", "Photos matching “\(title)” appear here once they are indexed.", true)
+  }
+
   /// What the user calls a tag: its new name if they renamed it.
   func displayName(of label: CurationLabel) -> String {
     tagPreferences.first { $0.id == label.id }?.name ?? label.name
@@ -118,7 +180,7 @@ extension Studio {
     let photos = photos(for: label, in: curation)
     results = SearchResults(
       kind: label.kind == .album ? .album : .tag, title: name, photos: photos, label: label)
-    status = photos.isEmpty ? "No images match “\(name)” yet" : Format.images(photos.count)
+    status = photos.isEmpty ? "No images match “\(name)”" : Format.images(photos.count)
   }
 
   /// Keeps a tag on screen up to date after re-labelling or a rename; shows all photos
@@ -167,12 +229,14 @@ extension Studio {
     }
     let tag = TagPreference(id: "album:" + UUID().uuidString, name: name, description: description)
     saveTags(tagPreferences + [tag])
+    let cut = rawName.trimmingCharacters(in: .whitespacesAndNewlines).count > Self.tagNameLimit
+    let cutNote = cut ? " Names are cut at \(Self.tagNameLimit) characters." : ""
     guard folder != nil, hasIndex else {
-      status = "Added the tag “\(name)”. It fills in once a folder is indexed."
+      status = "Added the tag “\(name)”. It fills in once a folder is indexed." + cutNote
       return
     }
     albumToOpen = tag.id
-    status = "Gathering photos for “\(name)”…"
+    status = "Gathering photos for “\(name)”…" + cutNote
     refreshCuration()
   }
 

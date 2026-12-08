@@ -199,4 +199,66 @@ final class StudioTagTests: XCTestCase {
     XCTAssertEqual(studio.results?.label?.id, beach.id, "adding a hidden tag's name brings it back")
     XCTAssertEqual(studio.tagEntries.first { $0.label.id == beach.id }?.hidden, false)
   }
+
+  func testFortyUserTagsKeepToThreeRowsAndATagUnderMoreCanBeManaged() async throws {
+    let studio = try await studio()
+    for index in 1...40 { studio.addTag(name: "Mine \(index)", description: "cars \(index)") }
+    try await wait("the tags to be sorted") { studio.tagEntries.count == 41 && !studio.isCurating }
+    // 150-point chips in a 700-point row: four to a row, and the third keeps 400 points for the menus.
+    let layout = { studio.tagRow(width: 700, chipWidth: { _ in 150 }, trailing: 400) }
+    var row = layout()
+    XCTAssertEqual(row.chips.count, 9, "three rows: 4 + 4 + 1, the last leaving room for the menus")
+    XCTAssertEqual(row.chips.count + row.more.count, 41)
+    XCTAssertEqual(
+      studio.tagRow(width: 700, chipWidth: { _ in 150 }, trailing: 0).chips.count, 12, "no reserve: 4 + 4 + 4")
+    XCTAssertEqual(studio.tagRow(width: 1400, chipWidth: { _ in 150 }, trailing: 400).chips.count, 22, "8 + 8 + 6")
+    let newest = try XCTUnwrap(studio.tagEntries.first { $0.name == "Mine 40" })
+    XCTAssertEqual(newest.count, 0, "it sorts last, so only being newest gives it a chip")
+    XCTAssertTrue(row.chips.contains { $0.label.id == newest.label.id }, "the newest tag has a chip")
+    XCTAssertEqual(studio.tagRow().chips.count, Studio.visibleTags, "before the width is known")
+
+    // Everything a chip offers works on a tag under "N more".
+    let mine = try XCTUnwrap(row.more.first { $0.isUser }).label
+    studio.show(mine)
+    XCTAssertEqual(studio.results?.label?.id, mine.id)
+    XCTAssertTrue(layout().chips.contains { $0.label.id == mine.id }, "a tag being shown gets a chip")
+    studio.renameTag(mine, to: "Renamed")
+    studio.editTagDescription(mine, to: "boats")
+    XCTAssertEqual(studio.tagPreferences.first { $0.id == mine.id }?.description, "boats")
+    studio.clearSearch()
+    studio.setTag(mine, pinned: true)
+    XCTAssertEqual(layout().chips.first?.name, "Renamed", "pinned comes first")
+    studio.setTag(mine, hidden: true)
+    XCTAssertEqual(layout().hidden.map(\.name), ["Renamed"])
+    studio.removeTag(mine)
+    XCTAssertNil(studio.tagEntries.first { $0.label.id == mine.id })
+    row = layout()
+    XCTAssertEqual(row.chips.count + row.more.count, 40)
+  }
+
+  func testAddingALongNameWithoutAnIndexSaysItWasCut() {
+    let studio = Studio(
+      dataRoot: folder, preferencesURL: folder.appendingPathComponent(".prefs.json"), engine: engine)
+    studio.addTag(name: String(repeating: "x", count: 50))
+    XCTAssertEqual(studio.tagPreferences.last?.name.count, Studio.tagNameLimit)
+    XCTAssertTrue(studio.status.hasSuffix("Names are cut at 40 characters."), studio.status)
+  }
+
+  func testATagWithNoPhotosSaysNothingMatchesUnlessPhotosAwaitIndexing() async throws {
+    let studio = try await studio()
+    let empty = studio.emptyTagState("cars")
+    XCTAssertEqual(empty.title, "No matches")
+    XCTAssertEqual(empty.message, "No photos in this album match “cars”.")
+    XCTAssertFalse(empty.offersIndexing)
+
+    studio.indexStatus = IndexStatus(
+      indexed: true, total: 4, count: 3, pending: 1, missing: 0, unreadable: 0, model: "clip-vit-b32",
+      modelName: "Some Model", modelAvailable: true, updatedAt: 1)
+    XCTAssertTrue(studio.emptyTagState("cars").offersIndexing, "new photos may still match once indexed")
+  }
+
+  func testHiddenTagsAreCountedInWords() {
+    XCTAssertEqual(Studio.hiddenTagsLabel(1), "1 hidden tag")
+    XCTAssertEqual(Studio.hiddenTagsLabel(2), "2 hidden tags")
+  }
 }

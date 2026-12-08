@@ -163,7 +163,16 @@ final class FakeEngine: SearchEngine, @unchecked Sendable {
     set { lock.withLock { storedLabelLeads = newValue } }
   }
 
+  /// When set, the cosine of each image (absolute path) with each prompt, instead of `descriptionLeads`.
+  var cosine: ((_ path: String, _ prompt: String) -> Float)?
+  var paths: [String] = []
+
   func scores(folder: URL, prompts: [String]) async throws -> PromptScores {
+    if let cosine {
+      return PromptScores(
+        paths: paths, prompts: prompts.count, scores: paths.flatMap { path in prompts.map { cosine(path, $0) } },
+        model: "clip-vit-b32")
+    }
     let leads = descriptionLeads
     let labelLeads = labelLeads
     let paths = leads.keys.sorted()

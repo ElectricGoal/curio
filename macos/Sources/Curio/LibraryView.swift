@@ -207,43 +207,103 @@ struct LibraryView: View {
   // MARK: - Tags
 
   private static let visibleTags = 10
+  /// The popover being edited: "new" for + Tag, otherwise a tag's label id.
+  @State private var editingTag: String?
 
-  /// Saved searches first, then the folder's most common tags; choosing one
-  /// shows only its photos, choosing it again shows them all.
+  /// The user's tags and the folder's most common ones, pinned first; choosing
+  /// one shows only its photos, choosing it again shows them all.
   @ViewBuilder private var tagRow: some View {
-    let tags = studio.folderTags
-    if !tags.isEmpty || !studio.savedSearches.isEmpty {
+    let entries = studio.tagEntries
+    let shown = entries.filter { !$0.hidden }
+    let hidden = entries.filter(\.hidden)
+    if entries.isEmpty, studio.isCurating, studio.curation == nil {
+      Text("Tagging your photos…").font(.swissCaption).foregroundStyle(Theme.mutedForeground)
+    } else if !entries.isEmpty || studio.hasIndex {
       FlowLayout {
-        ForEach(studio.savedSearches, id: \.self) { name in
-          let label = Labels.album(name)
-          Chip(
-            title: name, count: studio.curation.map { $0.count(for: label) },
-            selected: studio.results?.label == label, symbol: "bookmark"
-          ) {
-            studio.showSavedSearch(name)
-          }
-          .contextMenu { Button("Remove Saved Search") { studio.removeSavedSearch(name) } }
-          .help("A saved search: it updates itself as you add photos. Right-click to remove it.")
-        }
-        ForEach(tags.prefix(Self.visibleTags), id: \.label) { tag in
-          Chip(title: tag.label.name, count: tag.count, selected: studio.results?.label == tag.label) {
-            studio.show(tag.label)
-          }
-        }
-        if tags.count > Self.visibleTags {
-          Menu("\(tags.count - Self.visibleTags) more") {
-            ForEach(tags.dropFirst(Self.visibleTags), id: \.label) { tag in
-              Button("\(tag.label.name)  \(Format.count(tag.count))") { studio.show(tag.label) }
+        ForEach(shown.prefix(Self.visibleTags), id: \.label.id) { tagChip($0) }
+        if shown.count > Self.visibleTags {
+          Menu("\(shown.count - Self.visibleTags) more") {
+            ForEach(shown.dropFirst(Self.visibleTags), id: \.label.id) { entry in
+              Button("\(entry.name)  \(Format.count(entry.count))") { studio.show(entry.label) }
             }
           }
           .menuStyle(.borderlessButton).fixedSize().font(.callout)
           .accessibilityLabel("More tags")
         }
+        if !hidden.isEmpty {
+          Menu("\(hidden.count) hidden") {
+            ForEach(hidden, id: \.label.id) { entry in
+              Button("Show “\(entry.name)”") { studio.setTag(entry.label, hidden: false) }
+            }
+          }
+          .menuStyle(.borderlessButton).fixedSize().font(.callout)
+          .accessibilityLabel("\(hidden.count) hidden tags").help("Bring back a hidden tag")
+        }
+        Chip(title: "Tag", selected: false, symbol: "plus") { editingTag = "new" }
+          .help("Add a tag that gathers photos of something you describe")
+          .accessibilityLabel("Add tag")
+          .popover(isPresented: editing("new"), arrowEdge: .bottom) {
+            TagEditor(
+              title: "New Tag", saveTitle: "Add Tag", focus: .name, counts: studio.matchCount,
+              nameProblem: { studio.tagNameProblem($0) }
+            ) {
+              studio.addTag(name: $0, description: $1)
+            }
+          }
       }
       .accessibilityElement(children: .contain).accessibilityLabel("Tags")
-    } else if studio.isCurating, studio.curation == nil {
-      Text("Tagging your photos…").font(.swissCaption).foregroundStyle(Theme.mutedForeground)
     }
+  }
+
+  private func tagChip(_ entry: TagEntry) -> some View {
+    let label = entry.label
+    let description = studio.tagPreferences.first { $0.id == label.id }?.description
+    return Chip(
+      title: entry.name, count: entry.count, selected: studio.results?.label?.id == label.id,
+      symbol: entry.isUser ? "bookmark" : nil, pinned: entry.pinned
+    ) {
+      studio.show(label)
+    }
+    .contextMenu {
+      Button("Rename…") { editingTag = label.id }
+      if entry.isUser { Button("Edit Description…") { editingTag = "description:" + label.id } }
+      Button("Hide") { studio.setTag(label, hidden: true) }
+      Button(entry.pinned ? "Unpin" : "Pin") { studio.setTag(label, pinned: !entry.pinned) }
+      if entry.isUser {
+        Divider()
+        Button("Remove Tag") { studio.removeTag(label) }
+      }
+    }
+    .accessibilityActions {
+      Button("Rename") { editingTag = label.id }
+      if entry.isUser { Button("Edit description") { editingTag = "description:" + label.id } }
+      Button("Hide") { studio.setTag(label, hidden: true) }
+      Button(entry.pinned ? "Unpin" : "Pin") { studio.setTag(label, pinned: !entry.pinned) }
+      if entry.isUser { Button("Remove tag") { studio.removeTag(label) } }
+    }
+    .help(
+      entry.isUser
+        ? "\(entry.name): your tag, photos of \(description ?? entry.name). Right-click for more."
+        : "\(entry.name). Right-click to rename, hide or pin.")
+    .popover(
+      isPresented: Binding(
+        get: { editingTag == label.id || editingTag == "description:" + label.id },
+        set: { if !$0 { editingTag = nil } }),
+      arrowEdge: .bottom
+    ) {
+      TagEditor(
+        title: entry.isUser ? "Edit Tag" : "Rename Tag", saveTitle: "Save", name: entry.name,
+        description: description, focus: editingTag == label.id ? .name : .description,
+        counts: studio.matchCount, nameProblem: { studio.tagNameProblem($0, except: label.id) }
+      ) { name, newDescription in
+        studio.renameTag(label, to: name)
+        if entry.isUser { studio.editTagDescription(label, to: newDescription) }
+      }
+    }
+  }
+
+  private func editing(_ id: String) -> Binding<Bool> {
+    Binding(get: { editingTag == id }, set: { if !$0 { editingTag = nil } })
   }
 
   // MARK: - Toolbar
@@ -265,9 +325,9 @@ struct LibraryView: View {
         Button("Show All") { studio.clearSearch() }
           .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true)).fixedSize()
         if results.kind == .text {
-          Button("Save Search") { studio.saveSearch() }
+          Button("Add as Tag") { studio.addSearchAsTag() }
             .buttonStyle(SwissButtonStyle(kind: .quiet, compact: true)).fixedSize()
-            .help("Keep this search as a chip above. It updates itself as you add photos.")
+            .help("Keep this search as a tag above. It updates itself as you add photos.")
         }
         if studio.isIndexing {
           // Short, so it fits beside the buttons at the smallest window size.
@@ -381,5 +441,100 @@ struct LibraryView: View {
     }
     .padding(.top, Theme.Space.xl)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+}
+
+/// Names a tag and, for the user's own, says what it gathers, with a live count
+/// of the photos it would take. Return saves, Esc cancels.
+struct TagEditor: View {
+  enum Field: Hashable { case name, description }
+
+  let title: String
+  let saveTitle: String
+  @State var name = ""
+  /// nil edits a built-in tag, which has only a name.
+  @State var description: String?
+  let focus: Field
+  let counts: (String) async -> Int?
+  /// Why a name cannot be used (taken by another tag), shown under the field.
+  let nameProblem: (String) -> String?
+  let save: (_ name: String, _ description: String) -> Void
+  @Environment(\.dismiss) private var dismiss
+  @FocusState private var focused: Field?
+  @State private var count: Int?
+  @State private var counting = false
+
+  init(
+    title: String, saveTitle: String, name: String = "", description: String? = "", focus: Field,
+    counts: @escaping (String) async -> Int?, nameProblem: @escaping (String) -> String?,
+    save: @escaping (String, String) -> Void
+  ) {
+    self.title = title
+    self.saveTitle = saveTitle
+    _name = State(initialValue: name)
+    _description = State(initialValue: description)
+    self.focus = focus
+    self.counts = counts
+    self.nameProblem = nameProblem
+    self.save = save
+  }
+
+  private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var problem: String? { trimmedName.isEmpty ? nil : nameProblem(trimmedName) }
+  /// Left empty, a tag matches its name.
+  private var matched: String {
+    let words = (description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    return words.isEmpty ? trimmedName : words
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Theme.Space.s) {
+      Text(title).font(.swissTitle)
+      TextField("Name", text: $name, prompt: Text("Name"))
+        .focused($focused, equals: .name).accessibilityLabel("Tag name")
+        .onChange(of: name) { if name.count > Studio.tagNameLimit { name = String(name.prefix(Studio.tagNameLimit)) } }
+      if let problem {
+        Text(problem).font(.swissCaption).foregroundStyle(Theme.destructive)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      if description != nil {
+        TextField(
+          "Photos of…", text: Binding(get: { description ?? "" }, set: { description = $0 }),
+          prompt: Text("Photos of… (the name, if left empty)")
+        )
+        .focused($focused, equals: .description).accessibilityLabel("Photos of")
+        Text(countText).font(.swissCaption.monospacedDigit()).foregroundStyle(Theme.mutedForeground)
+          .accessibilityLabel(countText)
+      }
+      HStack {
+        Spacer()
+        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+          .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true))
+        Button(saveTitle) {
+          save(trimmedName, description ?? "")
+          dismiss()
+        }
+        .keyboardShortcut(.defaultAction).disabled(trimmedName.isEmpty || problem != nil)
+        .buttonStyle(SwissButtonStyle(kind: .primary, compact: true))
+      }
+    }
+    .textFieldStyle(.roundedBorder)
+    .padding(Theme.Space.m).frame(width: 300)
+    .onAppear { focused = description == nil ? .name : focus }
+    .task(id: description == nil ? "" : matched) {
+      count = nil
+      guard description != nil, !matched.isEmpty else { return }
+      counting = true
+      try? await Task.sleep(for: .milliseconds(300))  // waits for typing to pause
+      guard !Task.isCancelled else { return }
+      count = await counts(matched)
+      counting = false
+    }
+  }
+
+  private var countText: String {
+    if matched.isEmpty { return "Describe what the tag gathers" }
+    guard let count else { return counting ? "Counting matching photos…" : "Index this album to count matches" }
+    return "\(Format.images(count)) in this album match"
   }
 }

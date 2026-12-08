@@ -8,6 +8,28 @@ public enum Appearance: String, Codable, CaseIterable, Identifiable, Sendable {
   public var label: String { rawValue.capitalized }
 }
 
+/// A tag the user added, or how they chose to show a built-in one.
+public struct TagPreference: Codable, Equatable, Sendable, Identifiable {
+  /// The tag's `CurationLabel.id`: fixed when it is added, so a rename keeps its photos.
+  public let id: String
+  public var name: String
+  /// What a user's tag matches ("photos of …"); nil for a built-in tag.
+  public var description: String?
+  public var hidden = false
+  public var pinned = false
+
+  public init(id: String, name: String, description: String? = nil, hidden: Bool = false, pinned: Bool = false) {
+    self.id = id
+    self.name = name
+    self.description = description
+    self.hidden = hidden
+    self.pinned = pinned
+  }
+
+  /// A user's tag, matched against each image like a smart album; nil for a built-in one.
+  public var label: CurationLabel? { description.map { Labels.album($0, name: name, id: id) } }
+}
+
 /// Settings remembered between launches.
 public struct Preferences: Codable, Equatable, Sendable {
   public static let defaultModel = "mobileclip-s4"
@@ -20,8 +42,11 @@ public struct Preferences: Codable, Equatable, Sendable {
   public var recentFolders: [String]
   public var thumbnailSize: Double
   public var sort: PhotoSort
-  /// Smart albums, by the words they match.
+  /// Saved searches by the words they match, as earlier versions stored them.
+  /// Still written, so an older copy of Curio keeps them; read only when `tags` is missing.
   public var albums: [String]
+  /// The user's tags and their choices for built-in ones (renamed, hidden, pinned).
+  public var tags: [TagPreference]
   /// The filter chain, kept between launches.
   public var filterSteps: [FilterStep]
   public var appearance: Appearance
@@ -31,7 +56,7 @@ public struct Preferences: Codable, Equatable, Sendable {
   public init(
     model: String = Preferences.defaultModel, folder: String? = nil,
     recentFolders: [String] = [], thumbnailSize: Double = 180, sort: PhotoSort = .name,
-    albums: [String] = [], filterSteps: [FilterStep] = [], appearance: Appearance = .system,
+    albums: [String] = [], tags: [TagPreference]? = nil, filterSteps: [FilterStep] = [], appearance: Appearance = .system,
     decisionModel: String = DecisionCatalog.defaultAlias
   ) {
     self.model = model
@@ -40,6 +65,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     self.thumbnailSize = thumbnailSize
     self.sort = sort
     self.albums = albums
+    self.tags = tags ?? albums.map(Preferences.savedSearch)
     self.filterSteps = filterSteps
     self.appearance = appearance
     self.decisionModel = decisionModel
@@ -58,11 +84,17 @@ public struct Preferences: Codable, Equatable, Sendable {
     let storedSort = try values.decodeIfPresent(String.self, forKey: .sort)
     sort = storedSort.flatMap(PhotoSort.init) ?? fallback.sort
     albums = try values.decodeIfPresent([String].self, forKey: .albums) ?? []
+    // Saved searches from before tags become user tags, with the id they always had.
+    tags = (try? values.decodeIfPresent([TagPreference].self, forKey: .tags)) ?? albums.map(Preferences.savedSearch)
     filterSteps = (try? values.decodeIfPresent([FilterStep].self, forKey: .filterSteps)) ?? []
     let storedAppearance = try? values.decodeIfPresent(String.self, forKey: .appearance)
     appearance = storedAppearance.flatMap(Appearance.init) ?? .system
     let storedDecision = try? values.decodeIfPresent(String.self, forKey: .decisionModel)
     decisionModel = storedDecision.flatMap { $0.isEmpty ? nil : $0 } ?? fallback.decisionModel
+  }
+
+  static func savedSearch(_ words: String) -> TagPreference {
+    TagPreference(id: Labels.album(words).id, name: words, description: words)
   }
 
   /// A copy with `path` as the current folder, added to the albums if it is new.

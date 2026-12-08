@@ -44,6 +44,25 @@ final class CurationTests: XCTestCase {
     XCTAssertEqual(result.paths(for: receipts), ["/receipt.jpg", "/close.jpg"])
   }
 
+  func testUserTagsNeverChangeClutterOrBuiltInTags() {
+    let rows: [String: [Float]] = [
+      "/shot.jpg": [0.10, 0.12, 0.35], "/beach.jpg": [0.30, 0.10, 0.10], "/mixed.jpg": [0.25, 0.10, 0.24],
+    ]
+    let paths = rows.keys.sorted()
+    let builtIn = [beach, food, screenshot]
+    let before = Curation(
+      scores: PromptScores(paths: paths, prompts: 3, scores: paths.flatMap { rows[$0]! }, model: "m"),
+      labels: builtIn)
+    // A user's tag matching the clutter better than the clutter label itself.
+    let tag = Labels.album("screens", name: "Renamed", id: "album:stable")
+    let after = Curation(
+      scores: PromptScores(paths: paths, prompts: 4, scores: paths.flatMap { rows[$0]! + [0.5] }, model: "m"),
+      labels: builtIn + [tag])
+    XCTAssertEqual(after.paths(for: screenshot), before.paths(for: screenshot))
+    XCTAssertEqual(after.tagsByPath, before.tagsByPath)
+    XCTAssertEqual(after.paths(for: tag), paths)
+  }
+
   func testRemovingDropsFilesEverywhere() {
     let result = curation(["/a.jpg": [0.30, 0.20, 0.10, 0.10]]).removing(["/a.jpg"])
     XCTAssertEqual(result.paths(for: beach), [])

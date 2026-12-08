@@ -146,11 +146,12 @@ final class Studio: ObservableObject {
   /// the sidebar reads it on every redraw.
   @Published private(set) var junkGroups: [(label: CurationLabel, photos: [Photo])] = []
   @Published var isCurating = false
-  @Published var savedSearches: [String]
+  /// The user's tags and their choices for built-in ones, as stored in `Preferences.tags`.
+  @Published var tagPreferences: [TagPreference]
   /// Clutter the user has marked for the Trash.
   @Published var junkSelection: Set<String> = []
   var curationGeneration = 0
-  /// An album asked for before its members were known; opened once they are.
+  /// A user's tag (by label id) asked for before its members were known; opened once they are.
   var albumToOpen: String?
 
   // Filter
@@ -235,7 +236,7 @@ final class Studio: ObservableObject {
     thumbnailSize = preferences.thumbnailSize
     appearance = preferences.appearance
     albumFolders = Studio.albums(preferences.recentFolders)
-    savedSearches = preferences.albums
+    tagPreferences = preferences.tags
     filterSteps = FilterStep.numbered(preferences.filterSteps)
   }
 

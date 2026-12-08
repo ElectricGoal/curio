@@ -262,15 +262,20 @@ struct Chip: View {
   let selected: Bool
   /// A small symbol before the title, such as the bookmark of a saved search.
   var symbol: String? = nil
+  var pinned = false
   let action: () -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// A long name truncates instead of widening the window; the full name stays in the accessibility label.
+  static let maxTitleWidth: CGFloat = 220
   @State private var hovering = false
 
   var body: some View {
     Button(action: action) {
       HStack(spacing: Theme.Space.xs) {
+        if pinned { Image(systemName: "pin.fill").font(.caption).accessibilityHidden(true) }
         if let symbol { Image(systemName: symbol).font(.caption).accessibilityHidden(true) }
-        Text(title).fontWeight(selected ? .semibold : .regular)
+        Text(title).fontWeight(selected ? .semibold : .regular).truncationMode(.middle)
+          .frame(maxWidth: Self.maxTitleWidth)
         if let count {
           Text(Format.count(count)).monospacedDigit()
             .foregroundStyle(selected ? Theme.onInk : Theme.mutedForeground)
@@ -286,7 +291,7 @@ struct Chip: View {
     .buttonStyle(.plain)
     .onHover { hovering = $0 }
     .animation(reduceMotion ? nil : .easeOut(duration: Theme.quick), value: hovering)
-    .accessibilityLabel(count.map { "\(title), \(Format.images($0))" } ?? title)
+    .accessibilityLabel((pinned ? "Pinned, " : "") + (count.map { "\(title), \(Format.images($0))" } ?? title))
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }

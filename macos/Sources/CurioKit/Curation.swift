@@ -12,13 +12,15 @@ public struct CurationLabel: Hashable, Sendable, Identifiable {
   /// One line on what the label catches, for the Clean Up page.
   public let detail: String
 
-  public var id: String { "\(kind.rawValue):\(name)" }
+  /// Stable across renames: a user's tag keeps the id it was given when added.
+  public let id: String
 
-  public init(name: String, prompt: String, kind: Kind, detail: String = "") {
+  public init(name: String, prompt: String, kind: Kind, detail: String = "", id: String? = nil) {
     self.name = name
     self.prompt = prompt
     self.kind = kind
     self.detail = detail
+    self.id = id ?? "\(kind.rawValue):\(name)"
   }
 }
 
@@ -58,10 +60,11 @@ public enum Labels {
 
   /// A smart album: the user's own words, phrased the way CLIP matches best
   /// ("flowers" alone scores well below "a photo of flowers").
-  public static func album(_ name: String) -> CurationLabel {
-    let lowered = name.lowercased()
-    let phrased = ["a ", "an ", "the ", "photo"].contains(where: lowered.hasPrefix) ? name : "a photo of \(name)"
-    return CurationLabel(name: name, prompt: phrased, kind: .album)
+  /// `name` and `id` default to the words themselves.
+  public static func album(_ words: String, name: String? = nil, id: String? = nil) -> CurationLabel {
+    let lowered = words.lowercased()
+    let phrased = ["a ", "an ", "the ", "photo"].contains(where: lowered.hasPrefix) ? words : "a photo of \(words)"
+    return CurationLabel(name: name ?? words, prompt: phrased, kind: .album, id: id)
   }
 
   /// Compared to pick the best of a group of similar shots.

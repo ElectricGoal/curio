@@ -36,7 +36,7 @@ Curio is not signed with an Apple Developer ID, so macOS cannot verify it, and h
 
 **macOS 14 to 26.** Open the disk image and drag **Curio** to **Applications**. The first time you open it, macOS refuses: go to **System Settings › Privacy & Security**, scroll to the message about Curio, and choose **Open Anyway**. (Or run `xattr -dr com.apple.quarantine /Applications/Curio.app` once.)
 
-**macOS 27 and later.** Dragging Curio to Applications fails with "Could not install — This Mac could not verify the app, so nothing was installed." Use the script above, or give it a disk image you already downloaded: `bash install.sh ~/Downloads/Curio-0.0.5-arm64.dmg`.
+**macOS 27 and later.** Dragging Curio to Applications fails with "Could not install — This Mac could not verify the app, so nothing was installed." Use the script above, or give it a disk image you already downloaded: `bash install.sh ~/Downloads/Curio-0.0.6-arm64.dmg`.
 
 </details>
 
@@ -58,7 +58,7 @@ open /Applications/Curio.app
 - **Find duplicates**: identical files, re-saves and similar shots, with the best shot marked to keep; extras go to the Trash.
 - **Clean Up**: gathers screenshots, memes, receipts, blurry and dark shots for you to review and remove in one step.
 - **Filter in steps**: a chain of keep/remove steps by description, with an optional vision model ([Liquid d1-2B](https://huggingface.co/LiquidAI/d1-2B)) that looks at each image when a step has to be right; copy or move the result to a folder.
-- **Auto-tags and saved searches** that stay current as you add photos.
+- **Tags** that stay current as you add photos: Curio tags photos on its own, and you can add your own tags (from a search, or by describing what they gather), then rename, hide, pin or remove any of them; tags are shared across albums.
 - **Index once, stay current**: once a search model is installed, a new album of up to 5,000 images indexes itself; pause, quit or unplug mid-index and nothing is lost; updates read only new or changed files.
 
 Text searches take about 8 ms and indexing runs at about 33 images a second with MobileCLIP-S4 on an M4 ([benchmarks](docs/BENCHMARKS.md)).

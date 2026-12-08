@@ -21,10 +21,11 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 - Until you type, a few example searches sit under the search bar; click one to try it.
 - Searches take milliseconds once the model is loaded. Esc returns to the full library.
 
-## Tags and saved searches
+## Tags
 
 - **Auto-tags**: Curio tags every indexed photo (beach, food, dogs, sunset, night…) on its own. The folder's most common tags appear under the search bar; click one to see only those photos. A photo's tags also show in the viewer.
-- **Saved searches**: search for something ("receipts", "my dog at the beach") and choose **Save Search**. It appears as a bookmark chip before the tags, fills itself and stays current as new photos are indexed. Right-click the chip to remove it; that never touches the photos.
+- **Your own tags**: search for something ("receipts", "my dog at the beach") and choose **Add as Tag**, or click **+ Tag** after the tags, name it and describe what it gathers ("Photos of…"; the name, if left empty), with a live count of matching photos. Your tags show a bookmark and stay current as new photos are indexed. Names can be up to 40 characters.
+- **Managing tags**: right-click any tag to **Rename…**, **Hide** or **Pin** it (pinned tags come first); your own tags also have **Edit Description…** and **Remove Tag**. Hidden tags come back from the **N hidden** menu, and tags that don't fit are under **N more** with the same choices. Tags and these choices are shared across all albums. Removing a tag never touches the photos.
 
 ## Clean up clutter
 

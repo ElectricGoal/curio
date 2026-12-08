@@ -3,7 +3,7 @@
 # macOS 27 refuses for apps not signed with an Apple Developer ID.
 #
 #   bash install.sh                       # the latest release from GitHub
-#   bash install.sh Curio-0.0.4-arm64.dmg # a disk image you already have
+#   bash install.sh Curio-0.0.5-arm64.dmg # a disk image you already have
 #   curl -fsSL https://raw.githubusercontent.com/ElectricGoal/curio/main/scripts/install.sh | bash
 #
 # Replaces an existing /Applications/Curio.app; your settings, downloaded

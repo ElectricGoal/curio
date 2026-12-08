@@ -142,6 +142,8 @@ extension Studio {
     let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
     let builtIn = Labels.tags.map { TagEntry(label: $0, name: displayName(of: $0), count: 0, hidden: false, pinned: false) }
     let user = tagPreferences.compactMap(\.label).map { TagEntry(label: $0, name: $0.name, count: 0, hidden: false, pinned: false) }
+    // A tag may keep the name it has, even when an older file left another tag with the same name.
+    if (user + builtIn).contains(where: { $0.label.id == id && $0.name == name }) { return nil }
     return (user + builtIn).first { $0.label.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame }
   }
 
@@ -150,12 +152,12 @@ extension Studio {
     tag(named: name, except: id).map { "There is already a tag called \($0.name)." }
   }
 
-  /// Adds a tag matching `description` (its name, when left empty) and opens it once its photos are known.
+  /// Adds a tag matching `description` (the whole name, uncut, when left empty) and opens it once its photos are known.
   /// A name already taken opens that tag instead.
   func addTag(name rawName: String, description rawDescription: String = "") {
-    let name = String(rawName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.tagNameLimit))
+    let name = Self.tagName(rawName)
     guard !name.isEmpty else { return }
-    let description = Self.description(rawDescription, or: name)
+    let description = Self.description(rawDescription, or: rawName.trimmingCharacters(in: .whitespacesAndNewlines))
     if let existing = tag(named: name) {
       if tagPreferences.contains(where: { $0.id == existing.label.id && $0.hidden }) {
         setTag(existing.label, hidden: false)
@@ -182,7 +184,7 @@ extension Studio {
 
   /// Renames a tag; a user's tag keeps matching what it matched.
   func renameTag(_ label: CurationLabel, to rawName: String) {
-    let name = String(rawName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.tagNameLimit))
+    let name = Self.tagName(rawName)
     guard !name.isEmpty, tag(named: name, except: label.id) == nil else { return }
     changeTag(label) { $0.name = name }
   }
@@ -217,6 +219,12 @@ extension Studio {
       !Task.isCancelled
     else { return nil }
     return await Task.detached { Curation(scores: scores, labels: labels).count(for: label) }.value
+  }
+
+  /// `raw` trimmed and cut to the name limit, trimmed again so the cut leaves no trailing space.
+  private static func tagName(_ raw: String) -> String {
+    String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(tagNameLimit))
+      .trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   private static func description(_ raw: String, or name: String) -> String {

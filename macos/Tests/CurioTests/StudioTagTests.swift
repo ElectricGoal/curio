@@ -199,4 +199,45 @@ final class StudioTagTests: XCTestCase {
     XCTAssertEqual(studio.results?.label?.id, beach.id, "adding a hidden tag's name brings it back")
     XCTAssertEqual(studio.tagEntries.first { $0.label.id == beach.id }?.hidden, false)
   }
+
+  func testUserAndPinnedTagsAlwaysGetAChipAndATagUnderMoreCanBeManaged() async throws {
+    let studio = try await studio()
+    for index in 1...Studio.visibleTags { studio.addTag(name: "Mine \(index)", description: "cars \(index)") }
+    studio.addTag(name: "Nothing", description: "cars")
+    try await wait("the tags to be sorted") { studio.tagEntries.count == Studio.visibleTags + 2 && !studio.isCurating }
+    var row = studio.tagRow
+    XCTAssertEqual(row.chips.count, Studio.visibleTags + 1, "every user tag has a chip, even with no photos")
+    XCTAssertTrue(row.chips.contains { $0.name == "Nothing" && $0.count == 0 })
+    XCTAssertEqual(row.more.map(\.name), ["Beach"], "the built-in tag waits under N more")
+
+    // What its submenu offers: pin brings it out, rename and hide work as on a chip.
+    let beach = row.more[0].label
+    studio.setTag(beach, pinned: true)
+    row = studio.tagRow
+    XCTAssertEqual(row.chips.first?.name, "Beach")
+    XCTAssertTrue(row.more.isEmpty)
+    studio.renameTag(beach, to: "Seaside")
+    studio.setTag(beach, hidden: true)
+    row = studio.tagRow
+    XCTAssertEqual(row.hidden.map(\.name), ["Seaside"])
+    XCTAssertFalse(row.chips.contains { $0.label.id == beach.id })
+  }
+
+  func testATagWithNoPhotosSaysNothingMatchesUnlessPhotosAwaitIndexing() async throws {
+    let studio = try await studio()
+    let empty = studio.emptyTagState("cars")
+    XCTAssertEqual(empty.title, "No matches")
+    XCTAssertEqual(empty.message, "No photos in this album match “cars”.")
+    XCTAssertFalse(empty.offersIndexing)
+
+    studio.indexStatus = IndexStatus(
+      indexed: true, total: 4, count: 3, pending: 1, missing: 0, unreadable: 0, model: "clip-vit-b32",
+      modelName: "Some Model", modelAvailable: true, updatedAt: 1)
+    XCTAssertTrue(studio.emptyTagState("cars").offersIndexing, "new photos may still match once indexed")
+  }
+
+  func testHiddenTagsAreCountedInWords() {
+    XCTAssertEqual(Studio.hiddenTagsLabel(1), "1 hidden tag")
+    XCTAssertEqual(Studio.hiddenTagsLabel(2), "2 hidden tags")
+  }
 }

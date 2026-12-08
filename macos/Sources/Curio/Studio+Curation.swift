@@ -41,6 +41,37 @@ extension Studio {
     .sorted { ($0.pinned ? 1 : 0, $0.count, $1.name) > ($1.pinned ? 1 : 0, $1.count, $0.name) }
   }
 
+  /// The tag row: up to `visibleTags` chips, the rest in an "N more" menu, hidden ones in their own.
+  /// The user's own and pinned tags always get a chip, so a new tag is seen at once, even with no photos.
+  var tagRow: (chips: [TagEntry], more: [TagEntry], hidden: [TagEntry]) {
+    let entries = tagEntries
+    let shown = entries.filter { !$0.hidden }
+    let room = Self.visibleTags - shown.filter { $0.isUser || $0.pinned }.count
+    let others = Set(shown.filter { !$0.isUser && !$0.pinned }.prefix(max(0, room)).map(\.label.id))
+    let chips = shown.filter { $0.isUser || $0.pinned || others.contains($0.label.id) }
+    let chipIDs = Set(chips.map(\.label.id))
+    return (chips, shown.filter { !chipIDs.contains($0.label.id) }, entries.filter(\.hidden))
+  }
+
+  static let visibleTags = 10
+
+  /// "1 hidden tag" / "3 hidden tags", for VoiceOver.
+  static func hiddenTagsLabel(_ count: Int) -> String {
+    "\(Format.count(count)) hidden tag" + (count == 1 ? "" : "s")
+  }
+
+  /// What a tag or album with no photos says: nothing fits, or (only while photos still
+  /// wait to be indexed) they appear once indexed, with a way to index them.
+  func emptyTagState(_ title: String) -> (title: String, message: String, offersIndexing: Bool) {
+    if isIndexing {
+      return ("Nothing here yet", "Photos matching “\(title)” appear here as they finish indexing.", false)
+    }
+    if hasIndex, (indexStatus?.pending ?? 0) == 0 {
+      return ("No matches", "No photos in this album match “\(title)”.", false)
+    }
+    return ("Nothing here yet", "Photos matching “\(title)” appear here once they are indexed.", true)
+  }
+
   /// What the user calls a tag: its new name if they renamed it.
   func displayName(of label: CurationLabel) -> String {
     tagPreferences.first { $0.id == label.id }?.name ?? label.name
@@ -118,7 +149,7 @@ extension Studio {
     let photos = photos(for: label, in: curation)
     results = SearchResults(
       kind: label.kind == .album ? .album : .tag, title: name, photos: photos, label: label)
-    status = photos.isEmpty ? "No images match “\(name)” yet" : Format.images(photos.count)
+    status = photos.isEmpty ? "No images match “\(name)”" : Format.images(photos.count)
   }
 
   /// Keeps a tag on screen up to date after re-labelling or a rename; shows all photos
@@ -172,7 +203,8 @@ extension Studio {
       return
     }
     albumToOpen = tag.id
-    status = "Gathering photos for “\(name)”…"
+    let cut = rawName.trimmingCharacters(in: .whitespacesAndNewlines).count > Self.tagNameLimit
+    status = "Gathering photos for “\(name)”…" + (cut ? " Names are cut at \(Self.tagNameLimit) characters." : "")
     refreshCuration()
   }
 

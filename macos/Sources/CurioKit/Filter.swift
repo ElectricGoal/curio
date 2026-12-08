@@ -112,8 +112,14 @@ public struct FilterStep: Codable, Equatable, Identifiable, Sendable {
   /// Steps without words do nothing yet.
   public var isActive: Bool { !text.trimmingCharacters(in: .whitespaces).isEmpty }
 
-  /// The description phrased the way CLIP matches best.
-  public var prompt: String { Labels.album(text.trimmingCharacters(in: .whitespaces)).prompt }
+  /// The description phrased the way CLIP matches best. Unlike a saved search,
+  /// "a dog" becomes "a photo of a dog" too: it is weighed against
+  /// `FilterRun.baseline` ("a photo"), which non-photos such as screenshots fit
+  /// so poorly that a bare "a dog" let them through.
+  public var prompt: String {
+    let text = text.trimmingCharacters(in: .whitespaces)
+    return text.lowercased().contains("photo") ? text : "a photo of \(text)"
+  }
 
   /// The description as a yes/no question for the decision model.
   public var question: String {

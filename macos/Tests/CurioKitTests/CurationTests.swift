@@ -55,6 +55,15 @@ final class CurationTests: XCTestCase {
     XCTAssertEqual(Labels.album("A dog on a sofa").prompt, "A dog on a sofa")
   }
 
+  func testFilterDescriptionsAreAlwaysPhrasedAsPhotos() {
+    let prompt = { FilterStep(action: .keep, text: $0).prompt }
+    XCTAssertEqual(prompt(" a dog "), "a photo of a dog")
+    XCTAssertEqual(prompt("food"), "a photo of food")
+    XCTAssertEqual(prompt("the beach"), "a photo of the beach")
+    XCTAssertEqual(prompt("a blurry Photo"), "a blurry Photo")
+    XCTAssertEqual(prompt("a photo of people"), "a photo of people")
+  }
+
   func testRefinementParsing() {
     let refinement = SearchRefinement(parsing: " at night, -people , without cars, no snow,, ")
     XCTAssertEqual(refinement.adding, ["at night"])

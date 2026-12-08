@@ -147,22 +147,26 @@ struct FilterView: View {
   private var preview: some View {
     let index = studio.filterSteps.firstIndex { $0.id == studio.filterFocus }
     let title = index.map { "After #\(studio.filterSteps[$0].number)" } ?? "Result"
+    let heading = HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
+      Eyebrow(text: studio.filterShowsRemoved ? "\(title) · removed" : title)
+      Text(Format.images(studio.filterPreview.count)).font(.swissCaption.monospacedDigit())
+        .foregroundStyle(Theme.mutedForeground).lineLimit(1).fixedSize()
+    }
+    let toggle = Toggle(
+      index == nil ? "Show what the chain removed" : "Show what this step removed",
+      isOn: Binding(
+        get: { studio.filterShowsRemoved },
+        set: {
+          studio.filterShowsRemoved = $0
+          studio.updateFilterPreview()
+        })
+    )
+    .toggleStyle(.checkbox).font(.callout).lineLimit(1).fixedSize()
     return VStack(alignment: .leading, spacing: Theme.Space.m) {
-      HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
-        Eyebrow(text: studio.filterShowsRemoved ? "\(title) · removed" : title)
-        Text(Format.images(studio.filterPreview.count)).font(.swissCaption.monospacedDigit())
-          .foregroundStyle(Theme.mutedForeground)
-        Spacer()
-        Toggle(
-          index == nil ? "Show what the chain removed" : "Show what this step removed",
-          isOn: Binding(
-            get: { studio.filterShowsRemoved },
-            set: {
-              studio.filterShowsRemoved = $0
-              studio.updateFilterPreview()
-            })
-        )
-        .toggleStyle(.checkbox).font(.callout)
+      // Side by side when the column is wide enough, else the checkbox goes on its own line.
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) { heading; Spacer(); toggle }
+        VStack(alignment: .leading, spacing: Theme.Space.s) { heading; toggle }
       }
       Hairline()
       if let traced = studio.filterTraced { TracePanel(path: traced) }

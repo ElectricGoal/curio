@@ -1,3 +1,4 @@
+import Combine
 import CurioKit
 import XCTest
 
@@ -67,7 +68,7 @@ final class StudioFooterTests: XCTestCase {
     XCTAssertEqual(studio.footerIndex, "1 searchable · 1 new")
   }
 
-  func testAFolderWithoutAnIndexSaysSoAndNamesTheSelectedModel() async throws {
+  func testAFolderWithoutAnIndexSaysSo() async throws {
     engine.status = .success(status(indexed: false))
     // Not installed, so the new album does not index itself and stays unindexed.
     engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false)]
@@ -77,7 +78,7 @@ final class StudioFooterTests: XCTestCase {
     XCTAssertEqual(studio.footerIndex, "Checking index…", "before the engine has answered")
     try await wait("the index") { studio.indexStatus != nil }
     XCTAssertEqual(studio.footerIndex, "Not indexed")
-    XCTAssertEqual(studio.footerModel, "CLIP-VIT-B32")
+    XCTAssertEqual(studio.footerModel, "No model installed", "not a model that is not on this Mac")
   }
 
   func testAnIndexThatMustBeRebuiltAndASearchThatCannotRunAreNamed() async throws {
@@ -108,6 +109,64 @@ final class StudioFooterTests: XCTestCase {
     XCTAssertEqual(studio.footerMessage, "Ready to search")
     studio.status = ""
     XCTAssertNil(studio.footerMessage)
+  }
+
+  func testTheIndexIsCalledIndexingForTheWholeRun() async throws {
+    engine.indexRunsUntilCancelled = true
+    let studio = studio()
+    studio.open(folder)
+    try await wait("the index") { studio.indexStatus != nil }
+    studio.indexFolder()
+    try await wait("the run to start") { studio.activity?.kind == .indexing }
+    XCTAssertEqual(studio.footerIndex, "Indexing…", "not the stale \"Not indexed\"")
+    studio.cancelActivity()
+    try await wait("the run to stop") { studio.activity == nil }
+  }
+
+  func testAMessageShowsOnlyOnThePageItWasWrittenOn() {
+    let studio = studio()
+    studio.status = "Showing the 88 closest, best first"
+    XCTAssertEqual(studio.footerMessage, "Showing the 88 closest, best first")
+    studio.page = .duplicates
+    XCTAssertNil(studio.footerMessage, "it belongs to Photos")
+    studio.status = "4 extra copies found"
+    XCTAssertEqual(studio.footerMessage, "4 extra copies found")
+    studio.page = .cleanup
+    XCTAssertNil(studio.footerMessage)
+    studio.page = .duplicates
+    XCTAssertEqual(studio.footerMessage, "4 extra copies found", "still there on its own page")
+  }
+
+  func testBeforeAnyModelIsInstalledTheFooterSaysSo() async {
+    engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false)]
+    let studio = studio()
+    await studio.loadModels()
+    XCTAssertEqual(studio.footerModel, "No model installed")
+  }
+
+  func testIndexReadyGoesAwayOnTheFirstSearch() async throws {
+    let studio = studio()
+    studio.open(folder)
+    try await wait("the index") { studio.indexStatus != nil }
+    studio.indexFolder()
+    try await wait("the index to be ready") { studio.notice?.title == "Index ready" }
+    studio.query = "a dog"
+    studio.submitSearch()
+    XCTAssertNil(studio.notice)
+  }
+
+  func testIndexReadyGoesAwayByItself() async throws {
+    let lifetime = Studio.noticeLifetime
+    Studio.noticeLifetime = .milliseconds(20)
+    defer { Studio.noticeLifetime = lifetime }
+    let studio = studio()
+    var shown: [String] = []
+    let watch = studio.$notice.compactMap { $0?.title }.sink { shown.append($0) }
+    defer { watch.cancel() }
+    studio.open(folder)
+    try await wait("the index") { studio.indexStatus != nil }
+    studio.indexFolder()
+    try await wait("the notice to come and go") { shown.contains("Index ready") && studio.notice == nil }
   }
 
   func testSettingsIsReachedFromTheFooterNotTheAlbumTabs() {

@@ -179,7 +179,9 @@ final class Studio: ObservableObject {
   @Published var dismissedModelHint = false
   /// The first-launch model prompt was answered or put off, for this session.
   @Published var dismissedModelSetup = false
-  @Published var status = Studio.idleStatus
+  @Published var status = Studio.idleStatus { didSet { statusPage = page } }
+  /// The page `status` was written on: the footer shows it only there.
+  var statusPage: Page = .library
 
   let engine: any SearchEngine
   /// Stops the task behind the visible activity, while there is one.
@@ -247,6 +249,11 @@ final class Studio: ObservableObject {
     // Until the engine has answered, go by whether an index is on disk.
     guard let folder else { return false }
     return IndexStore.exists(in: folder)
+  }
+
+  /// Whether the open folder's index is being built right now.
+  var isIndexing: Bool {
+    activity?.kind == .indexing || activity?.kind == .rebuilding
   }
 
   /// Whether a folder-bound task blocks indexing, searching and switching folders.

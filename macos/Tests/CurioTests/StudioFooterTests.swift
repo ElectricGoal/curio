@@ -1,3 +1,4 @@
+import Combine
 import CurioKit
 import XCTest
 
@@ -143,7 +144,7 @@ final class StudioFooterTests: XCTestCase {
     XCTAssertEqual(studio.footerModel, "No model installed")
   }
 
-  func testIndexReadyGoesAwayOnTheFirstSearchOrByItself() async throws {
+  func testIndexReadyGoesAwayOnTheFirstSearch() async throws {
     let studio = studio()
     studio.open(folder)
     try await wait("the index") { studio.indexStatus != nil }
@@ -151,14 +152,21 @@ final class StudioFooterTests: XCTestCase {
     try await wait("the index to be ready") { studio.notice?.title == "Index ready" }
     studio.query = "a dog"
     studio.submitSearch()
-    XCTAssertNil(studio.notice, "gone with the first search")
+    XCTAssertNil(studio.notice)
+  }
 
+  func testIndexReadyGoesAwayByItself() async throws {
     let lifetime = Studio.noticeLifetime
     Studio.noticeLifetime = .milliseconds(20)
     defer { Studio.noticeLifetime = lifetime }
+    let studio = studio()
+    var shown: [String] = []
+    let watch = studio.$notice.compactMap { $0?.title }.sink { shown.append($0) }
+    defer { watch.cancel() }
+    studio.open(folder)
+    try await wait("the index") { studio.indexStatus != nil }
     studio.indexFolder()
-    try await wait("the index to be ready again") { studio.notice?.title == "Index ready" }
-    try await wait("the notice to go by itself") { studio.notice == nil }
+    try await wait("the notice to come and go") { shown.contains("Index ready") && studio.notice == nil }
   }
 
   func testSettingsIsReachedFromTheFooterNotTheAlbumTabs() {

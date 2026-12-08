@@ -173,9 +173,12 @@ final class FilterTests: XCTestCase {
     let soft = run.trace(of: "/soft.jpg")
     XCTAssertEqual(soft.map(\.step), [first.id, second.id])
     XCTAssertEqual(soft.map(\.kept), [true, false], "kept by #1, removed by #2")
-    guard case .description(let lead, let needed) = soft[0].evidence else { return XCTFail("#1 goes by description") }
+    guard case .description(let lead, let needed, let behind) = soft[0].evidence else {
+      return XCTFail("#1 goes by description")
+    }
     XCTAssertEqual(lead, 0.05, accuracy: 0.0001)
     XCTAssertEqual(needed, 0.02, accuracy: 0.0001)
+    XCTAssertNil(behind, "no non-photo labels were scored")
     XCTAssertEqual(soft[1].evidence, .model(alias: "d1-2b", yes: 0.9, needed: 0.5))
 
     let view = run.trace(of: "/view.jpg")
@@ -201,11 +204,61 @@ final class FilterTests: XCTestCase {
   func testImagesAModelHasNotSeenAreTracedAsJudgedByDescription() {
     let step = FilterStep(action: .keep, text: "portrait", model: "d1-2b")
     let run = FilterRun(steps: [step], scores: scores(["/a.jpg": [0.20, 0.25]], prompts: 2))
-    guard case .notLookedAt(let alias, let unreadable, _, _) = run.trace(of: "/a.jpg")[0].evidence else {
+    guard case .notLookedAt(let alias, let unreadable, _, _, _) = run.trace(of: "/a.jpg")[0].evidence else {
       return XCTFail("not looked at yet")
     }
     XCTAssertEqual(alias, "d1-2b")
     XCTAssertFalse(unreadable)
+  }
+
+  func testADescriptionMustComeNearTheImagesBestNonPhotoLabel() {
+    // Columns: baseline, the step, then two non-photo labels. All leads over the baseline are 0.03.
+    let step = FilterStep(action: .keep, text: "a dog")
+    let rows: [String: [Float]] = [
+      "/dog.jpg": [0.20, 0.23, 0.10, 0.25],  // a label fits 0.02 better: within the gap
+      "/screenshot.jpg": [0.20, 0.23, 0.32, 0.10],  // a label fits 0.09 better: beyond it
+      "/edge.jpg": [0.20, 0.23, 0.305, 0.10],  // 0.075 better: still within
+    ]
+    let run = FilterRun(steps: [step], scores: scores(rows, prompts: 4))
+    XCTAssertEqual(run.result, ["/dog.jpg", "/edge.jpg"])
+    guard case .description(let lead, _, let behind) = run.trace(of: "/screenshot.jpg")[0].evidence else {
+      return XCTFail("goes by description")
+    }
+    XCTAssertEqual(lead, 0.03, accuracy: 0.0001, "clears the lead, so the label decided")
+    XCTAssertEqual(behind ?? 0, 0.09, accuracy: 0.0001)
+    XCTAssertFalse(run.trace(of: "/screenshot.jpg")[0].matched)
+
+    // Removing takes out only what matches, so the screenshot stays.
+    let removed = FilterRun(
+      steps: [FilterStep(action: .remove, text: "a dog")], scores: scores(rows, prompts: 4))
+    XCTAssertEqual(removed.result, ["/screenshot.jpg"])
+  }
+
+  func testOnlyNonPhotoLabelsCompeteWithADescription() {
+    // A subject label such as "Dogs" fits right photos better than "a dog" or "a close-up" does.
+    let prompts = Set(FilterRun.labels)
+    let screenshots = Labels.junk.filter { ["Screenshots", "Receipts"].contains($0.name) }.map(\.prompt)
+    XCTAssertTrue(prompts.isSuperset(of: screenshots))
+    XCTAssertTrue(prompts.isDisjoint(with: Labels.tags.map(\.prompt)))
+    XCTAssertEqual(FilterRun.labels.count, 5)
+  }
+
+  func testWithoutNonPhotoLabelScoresOnlyTheLeadDecides() {
+    // An empty step takes no column, so the labels start right after the active step.
+    let steps = [FilterStep(action: .keep, text: " "), FilterStep(action: .keep, text: "a dog")]
+    let unlabelled = FilterRun(steps: steps, scores: scores(["/a.jpg": [0.20, 0.23]], prompts: 2))
+    XCTAssertEqual(unlabelled.result, ["/a.jpg"])
+    XCTAssertEqual(
+      unlabelled.trace(of: "/a.jpg")[1].evidence, .description(lead: 0.23 - 0.20, needed: 0.02, behindLabel: nil))
+    let labelled = FilterRun(steps: steps, scores: scores(["/a.jpg": [0.20, 0.23, 0.33]], prompts: 3))
+    XCTAssertEqual(labelled.result, [], "the label column after the one active step decided")
+  }
+
+  func testAModelStepFallingBackToTheDescriptionUsesTheSameRule() {
+    let step = FilterStep(action: .keep, text: "a dog", model: "d1-2b")
+    let run = FilterRun(steps: [step], scores: scores(["/a.jpg": [0.20, 0.23, 0.33]], prompts: 3))
+    XCTAssertEqual(run.result, [])
+    XCTAssertEqual(run.stages[0].unchecked, ["/a.jpg"])
   }
 
   func testStepNumbersAreGivenOnceAndKeptThroughSaving() throws {

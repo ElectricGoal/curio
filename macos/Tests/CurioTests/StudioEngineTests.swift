@@ -13,6 +13,7 @@ final class FakeEngine: SearchEngine, @unchecked Sendable {
   private var storedSearches: [String] = []
   private var storedDecisions: [String: Double] = [:]
   private var storedLeads: [String: Float] = [:]
+  private var storedLabelLeads: [String: Float] = [:]
   private var storedDecisionModels: [ModelInfo] = [FakeEngine.model("d1-2b", installed: true, isDefault: true)]
   /// What the stand-in model would say once asked; `decisionAnswers` holds what it has said.
   var decisionTruth: [String: Double] = [:]
@@ -156,12 +157,22 @@ final class FakeEngine: SearchEngine, @unchecked Sendable {
     set { lock.withLock { storedLeads = newValue } }
   }
 
+  /// How much better than the step each image fits `FilterRun.labels`; unset, they fit equally.
+  var labelLeads: [String: Float] {
+    get { lock.withLock { storedLabelLeads } }
+    set { lock.withLock { storedLabelLeads = newValue } }
+  }
+
   func scores(folder: URL, prompts: [String]) async throws -> PromptScores {
     let leads = descriptionLeads
+    let labelLeads = labelLeads
     let paths = leads.keys.sorted()
     // The first prompt is the baseline every step is compared with.
     let rows = paths.flatMap { path in
-      [Float(0.2)] + [Float](repeating: 0.2 + leads[path]!, count: max(0, prompts.count - 1))
+      [Float(0.2)]
+        + prompts.dropFirst().map {
+          0.2 + leads[path]! + (FilterRun.labels.contains($0) ? labelLeads[path] ?? 0 : 0)
+        }
     }
     return PromptScores(paths: paths, prompts: prompts.count, scores: rows, model: "clip-vit-b32")
   }

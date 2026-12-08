@@ -82,7 +82,7 @@ extension Studio {
     }
     // "Default" steps run with the model chosen in Settings, by its real name.
     let steps = filterSteps.map(resolved)
-    let prompts = [FilterRun.baseline] + steps.filter(\.isActive).map(\.prompt)
+    let prompts = [FilterRun.baseline] + steps.filter(\.isActive).map(\.prompt) + FilterRun.labels
     // Each model step reads its own model's answers.
     let questionsByModel = Studio.questions(for: steps)
     let present = Set(library.map(\.path))

@@ -14,7 +14,7 @@ final class StudioTagTests: XCTestCase {
     folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
       .appendingPathComponent("curio-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let names = ["shot.jpg", "beach.jpg", "receipt.jpg"]
+    let names = ["shot.jpg", "beach.jpg", "receipt.jpg", "mixed.jpg"]
     for name in names { try Data("x".utf8).write(to: folder.appendingPathComponent(name)) }
     engine = FakeEngine()
     engine.status = .success(
@@ -23,10 +23,13 @@ final class StudioTagTests: XCTestCase {
         modelName: "Some Model", modelAvailable: true, updatedAt: 1))
     engine.paths = names.map(path)
     let screenshot = Labels.junk[0].prompt, receipt = Labels.junk[3].prompt, beach = Labels.tags[0].prompt
-    let shot = path("shot.jpg"), beachPhoto = path("beach.jpg")
+    let shot = path("shot.jpg"), beachPhoto = path("beach.jpg"), mixed = path("mixed.jpg")
     engine.cosine = { path, prompt in
       switch (path, prompt) {
       case (shot, screenshot), (beachPhoto, beach): return 0.35
+      // Barely more beach than screen: clutter only if Beach stopped competing.
+      case (mixed, beach): return 0.305
+      case (mixed, screenshot): return 0.30
       case (_, receipt) where path.hasSuffix("receipt.jpg"): return 0.33
       // Any user tag fits every image as well as its best label: it takes them all.
       case (_, let prompt) where prompt.hasPrefix("a photo of my"): return 0.4
@@ -57,6 +60,12 @@ final class StudioTagTests: XCTestCase {
     return studio
   }
 
+  /// Sorts the folder again with the current labels, as the app does after the index changes.
+  private func relabel(_ studio: Studio) async throws {
+    studio.refreshCuration()
+    try await wait("re-labelling") { !studio.isCurating }
+  }
+
   private func cleanUp(_ studio: Studio) -> [String: [String]] {
     Dictionary(uniqueKeysWithValues: studio.junkGroups.map { ($0.label.id, $0.photos.map(\.path).sorted()) })
   }
@@ -71,7 +80,7 @@ final class StudioTagTests: XCTestCase {
     studio.toggleJunk(studio.junkGroups[0].photos[0])
     studio.addTag(name: "Mine", description: "my things")
     XCTAssertTrue(studio.junkSelection.isEmpty, "a tag change clears the Clean Up selection")
-    try await wait("the tag to fill") { studio.tagEntries.first { $0.name == "Mine" }?.count == 3 }
+    try await wait("the tag to fill") { studio.tagEntries.first { $0.name == "Mine" }?.count == 4 }
     XCTAssertEqual(cleanUp(studio), before)
 
     let mine = try XCTUnwrap(studio.tagEntries.first { $0.isUser }).label
@@ -84,6 +93,7 @@ final class StudioTagTests: XCTestCase {
       studio.toggleJunk(studio.junkGroups[0].photos[0])
       change()
       XCTAssertTrue(studio.junkSelection.isEmpty)
+      try await relabel(studio)
       XCTAssertEqual(cleanUp(studio), before)
     }
     XCTAssertEqual(studio.curationLabels.filter { $0.kind != .album }, Labels.tags + Labels.junk)
@@ -101,13 +111,13 @@ final class StudioTagTests: XCTestCase {
     XCTAssertEqual(tag.description, "my things")
     XCTAssertEqual(studio.results?.label?.id, label.id, "the chip stays selected")
     XCTAssertEqual(studio.results?.title, "Stuff")
-    XCTAssertEqual(studio.results?.photos.count, 3)
-    XCTAssertEqual(studio.tagEntries.first { $0.label.id == label.id }?.count, 3)
+    XCTAssertEqual(studio.results?.photos.count, 4)
+    XCTAssertEqual(studio.tagEntries.first { $0.label.id == label.id }?.count, 4)
 
     // And after a relaunch.
     let reopened = try await self.studio()
     XCTAssertEqual(reopened.tagEntries.first { $0.label.id == label.id }?.name, "Stuff")
-    XCTAssertEqual(reopened.tagEntries.first { $0.label.id == label.id }?.count, 3)
+    XCTAssertEqual(reopened.tagEntries.first { $0.label.id == label.id }?.count, 4)
   }
 
   func testPinnedTagsComeFirstThenTheMostPhotosAndAnEmptyDescriptionUsesTheName() async throws {
@@ -119,7 +129,41 @@ final class StudioTagTests: XCTestCase {
     studio.setTag(studio.tagEntries[1].label, pinned: true)
     XCTAssertEqual(studio.tagEntries.map(\.name), ["Beach", "my stuff"])
     let things = await studio.matchCount(for: "my things"), cars = await studio.matchCount(for: "cars")
-    XCTAssertEqual(things, 3)
+    XCTAssertEqual(things, 4)
     XCTAssertEqual(cars, 0)
+  }
+
+  func testNamesAreUniqueAndAnExistingNameOpensThatTagWithoutToggling() async throws {
+    let studio = try await studio()
+    XCTAssertEqual(studio.tagNameProblem("beach"), "There is already a tag called Beach.")
+    XCTAssertNil(studio.tagNameProblem("Mine"))
+    studio.addTag(name: "Mine", description: "my things")
+    try await wait("the tag to open") { studio.results?.title == "Mine" }
+    let mine = try XCTUnwrap(studio.results?.label)
+    XCTAssertEqual(studio.tagNameProblem("MINE"), "There is already a tag called Mine.")
+    XCTAssertNil(studio.tagNameProblem("mine", except: mine.id), "renaming to its own name in another case is fine")
+
+    studio.addTag(name: "mine")
+    XCTAssertEqual(studio.results?.label?.id, mine.id, "adding it again keeps it selected")
+    XCTAssertEqual(studio.tagPreferences.filter { $0.description != nil }.count, 1)
+    studio.addTag(name: "BEACH")
+    XCTAssertEqual(studio.results?.label?.id, "tag:Beach", "a built-in name opens the built-in tag")
+
+    studio.renameTag(mine, to: "Beach")
+    XCTAssertEqual(studio.displayName(of: mine), "Mine", "a taken name is refused")
+    studio.renameTag(mine, to: String(repeating: "x", count: 60))
+    XCTAssertEqual(studio.displayName(of: mine).count, Studio.tagNameLimit)
+  }
+
+  func testHidingTheSelectedTagShowsAllPhotos() async throws {
+    let studio = try await studio()
+    let beach = try XCTUnwrap(studio.tagEntries.first { $0.name == "Beach" }).label
+    studio.show(beach)
+    XCTAssertEqual(studio.results?.label?.id, beach.id)
+    studio.setTag(beach, hidden: true)
+    XCTAssertNil(studio.results)
+    studio.addTag(name: "beach")
+    XCTAssertEqual(studio.results?.label?.id, beach.id, "adding a hidden tag's name brings it back")
+    XCTAssertEqual(studio.tagEntries.first { $0.label.id == beach.id }?.hidden, false)
   }
 }

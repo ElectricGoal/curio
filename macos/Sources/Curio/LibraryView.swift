@@ -243,7 +243,10 @@ struct LibraryView: View {
           .help("Add a tag that gathers photos of something you describe")
           .accessibilityLabel("Add tag")
           .popover(isPresented: editing("new"), arrowEdge: .bottom) {
-            TagEditor(title: "New Tag", saveTitle: "Add Tag", focus: .name, counts: studio.matchCount) {
+            TagEditor(
+              title: "New Tag", saveTitle: "Add Tag", focus: .name, counts: studio.matchCount,
+              nameProblem: { studio.tagNameProblem($0) }
+            ) {
               studio.addTag(name: $0, description: $1)
             }
           }
@@ -257,7 +260,7 @@ struct LibraryView: View {
     let description = studio.tagPreferences.first { $0.id == label.id }?.description
     return Chip(
       title: entry.name, count: entry.count, selected: studio.results?.label?.id == label.id,
-      symbol: entry.pinned ? "pin.fill" : nil
+      symbol: entry.isUser ? "bookmark" : nil, pinned: entry.pinned
     ) {
       studio.show(label)
     }
@@ -278,7 +281,10 @@ struct LibraryView: View {
       Button(entry.pinned ? "Unpin" : "Pin") { studio.setTag(label, pinned: !entry.pinned) }
       if entry.isUser { Button("Remove tag") { studio.removeTag(label) } }
     }
-    .help(entry.isUser ? "Your tag: photos of \(description ?? entry.name). Right-click for more." : "Right-click to rename, hide or pin")
+    .help(
+      entry.isUser
+        ? "\(entry.name): your tag, photos of \(description ?? entry.name). Right-click for more."
+        : "\(entry.name). Right-click to rename, hide or pin.")
     .popover(
       isPresented: Binding(
         get: { editingTag == label.id || editingTag == "description:" + label.id },
@@ -288,7 +294,7 @@ struct LibraryView: View {
       TagEditor(
         title: entry.isUser ? "Edit Tag" : "Rename Tag", saveTitle: "Save", name: entry.name,
         description: description, focus: editingTag == label.id ? .name : .description,
-        counts: studio.matchCount
+        counts: studio.matchCount, nameProblem: { studio.tagNameProblem($0, except: label.id) }
       ) { name, newDescription in
         studio.renameTag(label, to: name)
         if entry.isUser { studio.editTagDescription(label, to: newDescription) }
@@ -450,6 +456,8 @@ struct TagEditor: View {
   @State var description: String?
   let focus: Field
   let counts: (String) async -> Int?
+  /// Why a name cannot be used (taken by another tag), shown under the field.
+  let nameProblem: (String) -> String?
   let save: (_ name: String, _ description: String) -> Void
   @Environment(\.dismiss) private var dismiss
   @FocusState private var focused: Field?
@@ -458,7 +466,8 @@ struct TagEditor: View {
 
   init(
     title: String, saveTitle: String, name: String = "", description: String? = "", focus: Field,
-    counts: @escaping (String) async -> Int?, save: @escaping (String, String) -> Void
+    counts: @escaping (String) async -> Int?, nameProblem: @escaping (String) -> String?,
+    save: @escaping (String, String) -> Void
   ) {
     self.title = title
     self.saveTitle = saveTitle
@@ -466,10 +475,12 @@ struct TagEditor: View {
     _description = State(initialValue: description)
     self.focus = focus
     self.counts = counts
+    self.nameProblem = nameProblem
     self.save = save
   }
 
   private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var problem: String? { trimmedName.isEmpty ? nil : nameProblem(trimmedName) }
   /// Left empty, a tag matches its name.
   private var matched: String {
     let words = (description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -481,6 +492,11 @@ struct TagEditor: View {
       Text(title).font(.swissTitle)
       TextField("Name", text: $name, prompt: Text("Name"))
         .focused($focused, equals: .name).accessibilityLabel("Tag name")
+        .onChange(of: name) { if name.count > Studio.tagNameLimit { name = String(name.prefix(Studio.tagNameLimit)) } }
+      if let problem {
+        Text(problem).font(.swissCaption).foregroundStyle(Theme.destructive)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       if description != nil {
         TextField(
           "Photos of…", text: Binding(get: { description ?? "" }, set: { description = $0 }),
@@ -498,7 +514,7 @@ struct TagEditor: View {
           save(trimmedName, description ?? "")
           dismiss()
         }
-        .keyboardShortcut(.defaultAction).disabled(trimmedName.isEmpty)
+        .keyboardShortcut(.defaultAction).disabled(trimmedName.isEmpty || problem != nil)
         .buttonStyle(SwissButtonStyle(kind: .primary, compact: true))
       }
     }

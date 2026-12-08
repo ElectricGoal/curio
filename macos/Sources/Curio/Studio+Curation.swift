@@ -90,10 +90,12 @@ extension Studio {
 
   // MARK: - Showing a tag or album
 
-  /// Shows a tag's or album's photos in the library; showing it again goes back to all.
-  func show(_ label: CurationLabel) {
+  /// Shows a tag's or album's photos in the library; showing it again goes back to all,
+  /// unless `toggles` is false.
+  func show(_ label: CurationLabel, toggles: Bool = true) {
     let name = displayName(of: label)
     if results?.label?.id == label.id, page == .library {
+      guard toggles else { return }
       clearSearch()
       return
     }
@@ -119,10 +121,12 @@ extension Studio {
     status = photos.isEmpty ? "No images match “\(name)” yet" : Format.images(photos.count)
   }
 
-  /// Keeps a tag on screen up to date after re-labelling or a rename; drops it once removed.
+  /// Keeps a tag on screen up to date after re-labelling or a rename; shows all photos
+  /// once it leaves the tag row (removed, hidden, or no photos left).
   private func refreshShownLabel() {
     guard let shown = results?.label else { return }
-    guard let label = curationLabels.first(where: { $0.id == shown.id }) else { return clearSearch() }
+    guard let label = tagEntries.first(where: { $0.label.id == shown.id && !$0.hidden })?.label
+    else { return clearSearch() }
     results = SearchResults(
       kind: results?.kind ?? .tag, title: displayName(of: label),
       photos: curation.map { photos(for: label, in: $0) } ?? results?.photos ?? [], label: label)
@@ -130,15 +134,33 @@ extension Studio {
 
   // MARK: - User tags
 
+  /// The longest tag name the popover and Rename accept.
+  static let tagNameLimit = 40
+
+  /// The tag already called `name` (any case), built-in or the user's, other than `except`.
+  func tag(named name: String, except id: String? = nil) -> TagEntry? {
+    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let builtIn = Labels.tags.map { TagEntry(label: $0, name: displayName(of: $0), count: 0, hidden: false, pinned: false) }
+    let user = tagPreferences.compactMap(\.label).map { TagEntry(label: $0, name: $0.name, count: 0, hidden: false, pinned: false) }
+    return (user + builtIn).first { $0.label.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+  }
+
+  /// Why `name` cannot name a tag, in words for the popover; nil when it can.
+  func tagNameProblem(_ name: String, except id: String? = nil) -> String? {
+    tag(named: name, except: id).map { "There is already a tag called \($0.name)." }
+  }
+
   /// Adds a tag matching `description` (its name, when left empty) and opens it once its photos are known.
+  /// A name already taken opens that tag instead.
   func addTag(name rawName: String, description rawDescription: String = "") {
-    let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+    let name = String(rawName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.tagNameLimit))
     guard !name.isEmpty else { return }
     let description = Self.description(rawDescription, or: name)
-    if let existing = tagPreferences.first(where: {
-      $0.description != nil && $0.name.caseInsensitiveCompare(name) == .orderedSame
-    }), let label = existing.label {
-      show(label)
+    if let existing = tag(named: name) {
+      if tagPreferences.contains(where: { $0.id == existing.label.id && $0.hidden }) {
+        setTag(existing.label, hidden: false)
+      }
+      show(existing.label, toggles: false)
       return
     }
     let tag = TagPreference(id: "album:" + UUID().uuidString, name: name, description: description)
@@ -160,8 +182,8 @@ extension Studio {
 
   /// Renames a tag; a user's tag keeps matching what it matched.
   func renameTag(_ label: CurationLabel, to rawName: String) {
-    let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !name.isEmpty else { return }
+    let name = String(rawName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.tagNameLimit))
+    guard !name.isEmpty, tag(named: name, except: label.id) == nil else { return }
     changeTag(label) { $0.name = name }
   }
 
@@ -190,8 +212,11 @@ extension Studio {
     guard let folder, hasIndex, !indexNeedsRebuild else { return nil }
     let label = Labels.album(description)
     let labels = Labels.tags + Labels.junk + [label]
-    guard let scores = try? await engine.scores(folder: folder, prompts: labels.map(\.prompt)) else { return nil }
-    return Curation(scores: scores, labels: labels).count(for: label)
+    // Awaited here, so cancelling the caller's task (the popover's typing pause) stops the engine too.
+    guard let scores = try? await engine.scores(folder: folder, prompts: labels.map(\.prompt)),
+      !Task.isCancelled
+    else { return nil }
+    return await Task.detached { Curation(scores: scores, labels: labels).count(for: label) }.value
   }
 
   private static func description(_ raw: String, or name: String) -> String {

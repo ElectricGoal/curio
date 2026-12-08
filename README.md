@@ -36,7 +36,7 @@ Curio is not signed with an Apple Developer ID, so macOS cannot verify it, and h
 
 **macOS 14 to 26.** Open the disk image and drag **Curio** to **Applications**. The first time you open it, macOS refuses: go to **System Settings › Privacy & Security**, scroll to the message about Curio, and choose **Open Anyway**. (Or run `xattr -dr com.apple.quarantine /Applications/Curio.app` once.)
 
-**macOS 27 and later.** Dragging Curio to Applications fails with "Could not install — This Mac could not verify the app, so nothing was installed." Use the script above, or give it a disk image you already downloaded: `bash install.sh ~/Downloads/Curio-0.0.3-arm64.dmg`.
+**macOS 27 and later.** Dragging Curio to Applications fails with "Could not install — This Mac could not verify the app, so nothing was installed." Use the script above, or give it a disk image you already downloaded: `bash install.sh ~/Downloads/Curio-0.0.4-arm64.dmg`.
 
 </details>
 

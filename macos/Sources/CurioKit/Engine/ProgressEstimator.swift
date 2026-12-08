@@ -182,3 +182,52 @@ extension EngineProgress {
       eta: estimate.eta, ceiling: estimate.ceiling)
   }
 }
+
+/// Progress for a download: the time left follows the throughput of the last
+/// few seconds, and is left out until that throughput has settled, so neither
+/// a connection still speeding up nor a long-gone fast patch sets it.
+public struct ThroughputEstimator {
+  /// Seconds of recent arrivals the throughput is averaged over.
+  static let window: TimeInterval = 5
+  /// A shorter average; while it differs from the full one, the pace is still changing.
+  static let recent: TimeInterval = 2
+  /// How closely the two averages must agree before the pace counts as settled.
+  static let agreement = 0.25
+
+  private let now: () -> Date
+  private var samples: [(time: Date, done: Double)] = []
+  private var floor = 0.0
+  /// Once settled, an estimate is always given, so it does not come and go.
+  private var settled = false
+
+  public init(now: @escaping () -> Date = Date.init) {
+    self.now = now
+  }
+
+  /// Bytes per second over the last `seconds`, or nil while the samples span less.
+  private func throughput(over seconds: TimeInterval) -> Double? {
+    guard let last = samples.last,
+      let first = samples.last(where: { last.time.timeIntervalSince($0.time) >= seconds })
+    else { return nil }
+    return (last.done - first.done) / last.time.timeIntervalSince(first.time)
+  }
+
+  /// `finishing` reserves the tail of the bar for work after the bytes arrive.
+  public mutating func at(done: Double, of total: Double, finishing: Double = 0) -> ProgressEstimate {
+    let time = now()
+    samples.append((time, done))
+    // Keeps the newest sample older than the window, so the window stays full.
+    if let cut = samples.lastIndex(where: { time.timeIntervalSince($0.time) >= Self.window }) {
+      samples.removeFirst(cut)
+    }
+    let share = (1 - finishing) * (total > 0 ? min(done, total) / total : 0)
+    let fraction = max(floor, min(share, 1))
+    floor = fraction
+    let rate = throughput(over: Self.window)
+    if !settled, let rate, rate > 0, let recent = throughput(over: Self.recent) {
+      settled = abs(recent - rate) <= Self.agreement * rate
+    }
+    let eta = settled ? rate.flatMap { $0 > 0 ? max(0, total - done) / $0 : nil } : nil
+    return ProgressEstimate(fraction: fraction, eta: eta, ceiling: fraction)
+  }
+}

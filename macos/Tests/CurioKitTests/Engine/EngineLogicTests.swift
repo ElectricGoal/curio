@@ -78,6 +78,49 @@ final class ProgressEstimatorTests: XCTestCase {
     XCTAssertEqual(progress.at(done: 1000, of: 1000, finishing: 0.1).fraction, 0.9, accuracy: 1e-9)
   }
 
+  func testThroughputEstimateWaitsUntilThePaceSettles() {
+    let clock = Clock()
+    var progress = ThroughputEstimator(now: { clock.now })
+    // A resumed download starts with kept bytes: they are progress, not throughput.
+    let resumed = progress.at(done: 600, of: 10_000, finishing: 0.01)
+    XCTAssertEqual(resumed.fraction, 0.0594, accuracy: 1e-9)
+    XCTAssertNil(resumed.eta)
+    // The connection speeds up: 10, 20, 40, 80, 160 B/s. No estimate while it does.
+    var done = 600.0
+    for rate in [10.0, 20, 40, 80, 160] {
+      clock.advance(1)
+      done += rate
+      XCTAssertNil(progress.at(done: done, of: 10_000).eta, "still speeding up at \(rate) B/s")
+    }
+    // Then it holds at 160 B/s; once both averages agree the estimate follows the 5 s one.
+    var latest = ProgressEstimate(fraction: 0, eta: nil, ceiling: 0)
+    for _ in 1...4 {
+      clock.advance(1)
+      done += 160
+      latest = progress.at(done: done, of: 10_000)
+    }
+    XCTAssertEqual(latest.eta ?? 0, (10_000 - done) / 160, accuracy: 1e-6)
+    XCTAssertEqual(latest.ceiling, latest.fraction, "the bar does not run ahead of the bytes")
+  }
+
+  func testThroughputEstimateFollowsTheRecentPaceAndStaysShown() {
+    let clock = Clock()
+    var progress = ThroughputEstimator(now: { clock.now })
+    // Steady at 100 B/s for 6 s: settled.
+    for second in 0...6 {
+      if second > 0 { clock.advance(1) }
+      _ = progress.at(done: Double(second * 100), of: 10_000)
+    }
+    // Then 10 B/s: the estimate stays shown and the fast start is forgotten within the window.
+    var latest = ProgressEstimate(fraction: 0, eta: nil, ceiling: 0)
+    for second in 1...10 {
+      clock.advance(1)
+      latest = progress.at(done: Double(600 + second * 10), of: 10_000)
+      XCTAssertNotNil(latest.eta)
+    }
+    XCTAssertEqual(latest.eta ?? 0, (10_000 - 700) / 10, accuracy: 1e-6)
+  }
+
   func testTimingsPersistAndSurviveACorruptFile() throws {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
       .appendingPathComponent("timings.json")

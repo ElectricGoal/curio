@@ -180,7 +180,7 @@ public actor NativeEngine: SearchEngine {
     }
     let message = "Downloading \(name)"
     onProgress(EngineProgress(message, estimate: .start))
-    let estimator = Locked(RateProgressEstimator())
+    let estimator = Locked(ThroughputEstimator())
     let report: @Sendable (Int64, Int64) -> Void = { done, total in
       // The last sliver of the bar is for verifying and installing the files.
       let estimate = estimator.update { $0.at(done: Double(done), of: Double(total), finishing: 0.01) }

@@ -590,6 +590,9 @@ final class ModelLibraryTests: XCTestCase {
       XCTFail("expected the missing file to fail the download")
     } catch {}
     XCTAssertFalse(library.models()[1].installed)
+    XCTAssertEqual(
+      library.models()[1].staged, ModelLibrary.size(of: staging(library)), "the kept bytes are reported")
+    XCTAssertGreaterThan(library.models()[1].staged, 0)
 
     // model.json is gone from the host now, so it can only come from staging.
     try FileManager.default.moveItem(at: aside, to: weights)

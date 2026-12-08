@@ -71,7 +71,9 @@ struct FooterView: View {
         StopActivityButton(activity: activity)
           .buttonStyle(.plain).underline().foregroundStyle(Theme.foreground)
         // What it is working on right now: the least important part, first to go when space is short.
-        Text(activity.message).lineLimit(1).truncationMode(.middle).layoutPriority(-1)
+        if activity.message != activity.kind.title {
+          Text(activity.message).lineLimit(1).truncationMode(.middle).layoutPriority(-1)
+        }
       }
     }
   }

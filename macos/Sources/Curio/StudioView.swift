@@ -86,20 +86,17 @@ struct StudioView: View {
             .font(.swissCaption).foregroundStyle(Theme.mutedForeground)
             .lineLimit(1).truncationMode(.middle)
         }
-        // Narrow enough never to reach the centred tabs, even in the smallest window.
-        .frame(maxWidth: 220, alignment: .leading)
+        // Two equal halves either side keep the tabs centred and the path clear of them.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .help(folder.path)
-        Spacer(minLength: 0)
+        PageTabs()
+        Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
       } else {
         Spacer()
       }
     }
     .padding(.horizontal, Theme.gutter)
     .frame(height: Theme.titleRow)
-    .overlay {
-      // Centred in the content area, whatever the album's name.
-      if studio.folder != nil, studio.page != .settings { PageTabs() }
-    }
     // This row is where the title bar would be: it must act like one.
     .background(TitleBarArea())
     .overlay(alignment: .bottom) { Hairline() }

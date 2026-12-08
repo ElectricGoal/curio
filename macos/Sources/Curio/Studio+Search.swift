@@ -167,6 +167,7 @@ extension Studio {
     searchGeneration += 1
     let generation = searchGeneration
     cancelSearchInFlight()
+    if notice?.style == .success { notice = nil }  // "Index ready" has served its purpose
     pendingSearch = query.kind
     if case .image(_, _, let refinement) = query { shownRefinement = refinement }
     isSearching = true

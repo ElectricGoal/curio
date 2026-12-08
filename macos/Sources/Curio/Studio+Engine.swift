@@ -8,6 +8,8 @@ extension Studio {
   static var completionHold = Duration.milliseconds(600)
   /// How long the first status check may take before the wait is explained.
   static var engineStartPatience = Duration.seconds(5)
+  /// How long "Index ready" stays before it goes by itself.
+  static var noticeLifetime = Duration.seconds(6)
 
   // MARK: - Running a visible task
 
@@ -179,7 +181,14 @@ extension Studio {
       }
       guard generation == folderGeneration else { return }
       if let response {
-        notice = Studio.notice(for: response)
+        let done = Studio.notice(for: response)
+        notice = done
+        if done.style == .success {
+          Task {
+            try? await Task.sleep(for: Studio.noticeLifetime)
+            if notice == done { notice = nil }
+          }
+        }
         status = response.cancelled ? "Indexing paused" : "Ready to search"
         duplicates = nil  // found against the previous index
         if rebuild {

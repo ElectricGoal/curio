@@ -11,7 +11,8 @@ struct LibraryView: View {
     VStack(alignment: .leading, spacing: Theme.Space.m) {
       activityPanel
       if studio.folder == nil {
-        welcome
+        // The first-run model sheet covers it; only its icon would peek out above.
+        if !studio.needsModelSetup { welcome }
       } else {
         banners
         searchBar
@@ -54,11 +55,6 @@ struct LibraryView: View {
         }
       }.panel()
     }
-  }
-
-  /// Whether the open folder's index is being built right now.
-  private var isIndexing: Bool {
-    studio.activity?.kind == .indexing || studio.activity?.kind == .rebuilding
   }
 
   // MARK: - Banners
@@ -164,9 +160,9 @@ struct LibraryView: View {
 
   private static let examples = ["dog on a sofa", "sunset at the beach", "screenshots", "receipts"]
 
-  /// A few searches to try, until the user types one of their own.
+  /// A few searches to try, whenever the search field is empty.
   @ViewBuilder private var exampleSearches: some View {
-    if studio.query.isEmpty, studio.results == nil, studio.reference == nil, studio.hasIndex,
+    if studio.query.isEmpty, studio.reference == nil, studio.hasIndex,
       !studio.indexNeedsRebuild, studio.engineProblem == nil
     {
       FlowLayout {
@@ -256,12 +252,16 @@ struct LibraryView: View {
     HStack(alignment: .center, spacing: Theme.Space.m) {
       if let results = studio.results {
         Eyebrow(text: "Results")
-        Text(results.title).font(.callout.weight(.medium)).lineLimit(1)
+        // A typed search is already in the field above; repeating it leaves no room at the smallest size.
+        if results.kind != .text {
+          Text(results.title).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+            .layoutPriority(1)
+        }
         Text(
           results.isRanked
             ? "\(Format.count(results.photos.count)), closest first" : Format.images(results.photos.count)
         )
-        .font(.swissCaption.monospacedDigit()).foregroundStyle(Theme.mutedForeground)
+        .font(.swissCaption.monospacedDigit()).foregroundStyle(Theme.mutedForeground).lineLimit(1).fixedSize()
         Button("Show All") { studio.clearSearch() }
           .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true)).fixedSize()
         if results.kind == .text {
@@ -269,7 +269,7 @@ struct LibraryView: View {
             .buttonStyle(SwissButtonStyle(kind: .quiet, compact: true)).fixedSize()
             .help("Keep this search as a chip above. It updates itself as you add photos.")
         }
-        if isIndexing {
+        if studio.isIndexing {
           // Short, so it fits beside the buttons at the smallest window size.
           Text("Partial results").font(.swissCaption).foregroundStyle(Theme.mutedForeground)
             .lineLimit(1).fixedSize().help("Results are partial until indexing finishes")
@@ -329,7 +329,7 @@ struct LibraryView: View {
         title: "Reading your library…",
         message: studio.scanCount > 0 ? "\(Format.images(studio.scanCount)) so far" : "")
     } else if let results = studio.results, !results.isRanked {
-      if isIndexing {
+      if studio.isIndexing {
         emptyState(
           title: "Nothing here yet",
           message: "Photos matching “\(results.title)” appear here as they finish indexing.")

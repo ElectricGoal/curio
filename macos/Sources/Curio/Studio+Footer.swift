@@ -12,6 +12,7 @@ extension Studio {
   var footerIndex: String? {
     guard folder != nil else { return nil }
     if engineProblem != nil { return "Search unavailable" }
+    if isIndexing { return "Indexing…" }
     guard let status = indexStatus else { return "Checking index…" }
     if status.needsRebuild { return "Index out of date" }
     guard status.indexed else { return "Not indexed" }
@@ -24,11 +25,13 @@ extension Studio {
     if let status = indexStatus, status.indexed, !status.needsRebuild, let name = status.modelName {
       return name
     }
+    if !models.isEmpty, !models.contains(where: \.installed) { return "No model installed" }
     return selectedModelName
   }
 
-  /// The latest message, unless it only repeats what the footer already shows.
+  /// The latest message, on the page it was written on, unless it only repeats what the footer already shows.
   var footerMessage: String? {
+    guard statusPage == page else { return nil }
     let shown = [footerImages, footerIndex].compactMap { $0 }
     return status.isEmpty || shown.contains(status) ? nil : status
   }

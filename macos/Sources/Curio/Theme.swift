@@ -98,7 +98,7 @@ struct Eyebrow: View {
 
   var body: some View {
     Text(text.uppercased()).font(.swissLabel).tracking(1.2)
-      .foregroundStyle(Theme.mutedForeground)
+      .foregroundStyle(Theme.mutedForeground).lineLimit(1).fixedSize()
   }
 }
 

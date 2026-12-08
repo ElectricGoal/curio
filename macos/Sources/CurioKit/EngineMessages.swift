@@ -172,13 +172,15 @@ public struct ModelInfo: Decodable, Sendable, Equatable, Identifiable {
   public let available: Bool
   public let availabilityMessage: String
   public let size: Int64
+  /// Bytes of an unfinished download kept for the next attempt (whole files only).
+  public var staged: Int64 = 0
   /// Where its files are downloaded from; nil when this copy of the app has nowhere to get them.
   public let source: ModelSource?
 
   public init(
     alias: String, id: String, name: String, family: String, summary: String, isDefault: Bool,
     installed: Bool, available: Bool, availabilityMessage: String, size: Int64,
-    source: ModelSource? = nil
+    staged: Int64 = 0, source: ModelSource? = nil
   ) {
     self.alias = alias
     self.id = id
@@ -190,7 +192,15 @@ public struct ModelInfo: Decodable, Sendable, Equatable, Identifiable {
     self.available = available
     self.availabilityMessage = availabilityMessage
     self.size = size
+    self.staged = staged
     self.source = source
+  }
+
+  /// What an unfinished download left for next time, or nil when nothing was kept.
+  /// The count is whole files only, so "from there" is exactly where a retry starts.
+  public var keptNote: String? {
+    guard !installed, staged > 0 else { return nil }
+    return "\(Format.bytes(staged)) kept, the next download picks up from there"
   }
 
   enum CodingKeys: String, CodingKey {

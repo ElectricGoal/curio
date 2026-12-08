@@ -80,6 +80,38 @@ final class ActivityTests: XCTestCase {
       "\(Format.bytes(500_000_000)) of \(Format.bytes(1_000_000_000)) · 49% · about 45 sec left")
   }
 
+  func testADownloadIsLateOnlyWhenBytesStopArriving() {
+    let bytes = { (done: Int, eta: Double?) in
+      EngineProgress(
+        message: "Downloading", current: done, total: 1000, unit: .bytes,
+        fraction: Double(done) / 1000, eta: eta, ceiling: Double(done) / 1000)
+    }
+    var activity = Activity(id: "1", kind: .downloading(modelName: "M"), startedAt: start)
+    // Bytes keep arriving, slower than first thought: not late, whatever the old estimate said.
+    for second in 0...40 { activity = activity.applying(bytes(second, 1), now: after(Double(second))) }
+    XCTAssertFalse(activity.isOverdue(at: after(41)))
+    // Nothing for longer than the grace, even with no estimate yet: late.
+    XCTAssertFalse(activity.isOverdue(at: after(40 + Activity.stallGrace - 1)))
+    XCTAssertTrue(activity.isOverdue(at: after(40 + Activity.stallGrace + 1)))
+    let waiting = Activity(id: "2", kind: .downloading(modelName: "M"), startedAt: start)
+      .applying(bytes(0, nil), now: start)
+    XCTAssertEqual(waiting.detail(now: after(5)), "\(Format.bytes(0)) of \(Format.bytes(1000)) · 0% · estimating time…")
+    XCTAssertTrue(waiting.detail(now: after(Activity.stallGrace + 1)).hasSuffix("taking longer than usual…"))
+  }
+
+  func testKeptNoteSaysHowMuchOfAnUnfinishedDownloadIsKept() {
+    let model = { (installed: Bool, staged: Int64) in
+      ModelInfo(
+        alias: "m", id: "m", name: "M", family: "coreml", summary: "", isDefault: false,
+        installed: installed, available: true, availabilityMessage: "", size: 0, staged: staged)
+    }
+    XCTAssertNil(model(false, 0).keptNote)
+    XCTAssertNil(model(true, 5).keptNote)
+    XCTAssertEqual(
+      model(false, 644_000_000).keptNote,
+      "\(Format.bytes(644_000_000)) kept, the next download picks up from there")
+  }
+
   func testFinishedTaskShowsOneHundredPercent() {
     let activity = Activity(id: "1", kind: .indexing, startedAt: start)
       .applying(indexing(0.97, eta: 0.5, ceiling: 0.99), now: start)

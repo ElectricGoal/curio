@@ -84,6 +84,7 @@ public struct ModelLibrary: Sendable {
         availabilityMessage: obtainable ? "" : Self.notIncluded(entry.alias),
         // Only what the user could free by removing it.
         size: Self.size(of: installDirectory.appendingPathComponent(entry.alias)),
+        staged: Self.staged(entry.alias, in: installDirectory),
         source: remote.flatMap { ModelSource(downloadBase: $0.appendingPathComponent(entry.alias)) })
     }
   }
@@ -213,6 +214,13 @@ public struct ModelLibrary: Sendable {
   }
 
   private static func stagingName(_ alias: String) -> String { ".download-\(alias)" }
+
+  /// Bytes of an unfinished download already verified and kept for the next attempt.
+  /// The file that was arriving when it stopped is not among them: it starts over.
+  static func staged(_ alias: String, in directory: URL) -> Int64 {
+    size(of: directory.appendingPathComponent(stagingName(alias)))
+  }
+
   private static func replacedPrefix(_ alias: String) -> String { ".replaced-\(alias)-" }
 
   private static func checkCancelled() throws {
@@ -342,12 +350,15 @@ public struct ModelLibrary: Sendable {
 
 /// Downloads one file, reporting bytes received and stopping on cancellation.
 enum FileDownload {
+  /// How often bytes received are reported: smooth enough, without flooding the UI.
+  static let pollInterval: DispatchTimeInterval = .milliseconds(250)
+
   static func fetch(_ url: URL, onBytes: @escaping @Sendable (Int64) -> Void) async throws -> URL {
     let box = TaskBox()
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in
         let task = URLSession.shared.downloadTask(with: url) { location, response, error in
-          box.observation = nil
+          box.poll = nil
           if let error {
             let cancelled = (error as? URLError)?.code == .cancelled
             continuation.resume(throwing: cancelled ? EngineError.cancelled : error)
@@ -372,9 +383,19 @@ enum FileDownload {
             continuation.resume(throwing: error)
           }
         }
-        box.observation = task.progress.observe(\.completedUnitCount) { progress, _ in
-          onBytes(progress.completedUnitCount)
+        // Polled: a completion-handler task's `progress` only reports at its start and end.
+        var reported: Int64 = -1
+        let poll = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        poll.schedule(deadline: .now() + pollInterval, repeating: pollInterval)
+        poll.setEventHandler {
+          let received = task.countOfBytesReceived
+          // Only real arrivals are reported: a stall shows as silence.
+          guard received != reported else { return }
+          reported = received
+          onBytes(received)
         }
+        box.poll = poll
+        poll.resume()
         // Started through the box, which cancels it at once if the cancel came first.
         box.start(task)
       }
@@ -388,7 +409,7 @@ enum FileDownload {
   private final class TaskBox: @unchecked Sendable {
     private let lock = NSLock()
     private var storedTask: URLSessionDownloadTask?
-    private var storedObservation: NSKeyValueObservation?
+    private var storedPoll: DispatchSourceTimer?
     private var isCancelled = false
 
     func start(_ task: URLSessionDownloadTask) {
@@ -407,9 +428,10 @@ enum FileDownload {
       }
       task?.cancel()
     }
-    var observation: NSKeyValueObservation? {
-      get { lock.withLock { storedObservation } }
-      set { lock.withLock { storedObservation = newValue } }
+    /// Setting a new value (or nil) stops the previous poll.
+    var poll: DispatchSourceTimer? {
+      get { lock.withLock { storedPoll } }
+      set { lock.withLock { storedPoll?.cancel(); storedPoll = newValue } }
     }
   }
 }

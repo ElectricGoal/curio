@@ -624,6 +624,25 @@ final class StudioEngineTests: XCTestCase {
     XCTAssertEqual(engine.indexCalls.count, 1)
   }
 
+  func testACancelledDownloadSaysWhatIsKept() async throws {
+    engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false, available: true, isDefault: true)]
+    engine.holdDownload = true
+    let studio = try studio(preferences: #"{"model":"clip-vit-b32"}"#)
+    studio.downloadModel("clip-vit-b32")
+    try await wait("the download to start") { studio.activity != nil }
+    // Some files arrived before the cancel.
+    engine.modelList = [
+      ModelInfo(
+        alias: "clip-vit-b32", id: "clip-vit-b32", name: "CLIP", family: "coreml", summary: "",
+        isDefault: true, installed: false, available: true, availabilityMessage: "", size: 0,
+        staged: 176_000_000)
+    ]
+    studio.cancelActivity()
+    try await wait("the cancel") { studio.activity == nil && studio.status.hasPrefix("Cancelled ·") }
+    XCTAssertEqual(
+      studio.status, "Cancelled · \(Format.bytes(176_000_000)) kept, the next download picks up from there")
+  }
+
   func testAFailedDownloadDropsTheQueuedIndex() async throws {
     engine.modelList = [FakeEngine.model("clip-vit-b32", installed: false, available: true, isDefault: true)]
     engine.holdDownload = true

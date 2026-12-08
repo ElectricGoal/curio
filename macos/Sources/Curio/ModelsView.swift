@@ -167,7 +167,7 @@ struct ModelsView: View {
       return model.size > 0 ? "Installed · \(Format.bytes(model.size))" : "Included with the app"
     }
     if model.size > 0 { return "Partly downloaded · \(Format.bytes(model.size))" }
-    return "Not installed"
+    return ["Not installed", model.keptNote].compactMap { $0 }.joined(separator: " · ")
   }
 }
 

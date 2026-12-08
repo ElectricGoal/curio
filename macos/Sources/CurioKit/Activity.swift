@@ -59,6 +59,9 @@ public struct Activity: Identifiable, Equatable, Sendable {
 
   /// A phase this far past its expected end is worth telling the user about.
   static let overdueGrace: TimeInterval = 3
+  /// A download that has received nothing for this long is stalled. Reports
+  /// come only as bytes arrive, so the time since the last one is the stall.
+  static let stallGrace: TimeInterval = 10
 
   public let id: String
   public let kind: Kind
@@ -130,9 +133,11 @@ public struct Activity: Identifiable, Equatable, Sendable {
     return max(0, eta - min(elapsed, glideDuration))
   }
 
-  /// The current phase has clearly outlasted its estimate.
+  /// The current phase has clearly outlasted its estimate, or a download has stalled.
   public func isOverdue(at now: Date) -> Bool {
-    guard !isFinished, eta != nil else { return false }
+    guard !isFinished else { return false }
+    if unit == .bytes { return now.timeIntervalSince(updatedAt) > Self.stallGrace }
+    guard eta != nil else { return false }
     return now.timeIntervalSince(updatedAt) > glideDuration + Self.overdueGrace
   }
 

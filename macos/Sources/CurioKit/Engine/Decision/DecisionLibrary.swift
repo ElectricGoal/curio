@@ -115,6 +115,7 @@ public struct DecisionLibrary: Sendable {
         summary: entry.summary, isDefault: entry.alias == DecisionCatalog.defaultAlias,
         installed: directory(for: entry.alias) != nil, available: true, availabilityMessage: "",
         size: ModelLibrary.size(of: installDirectory.appendingPathComponent(entry.alias)),
+        staged: ModelLibrary.staged(entry.alias, in: installDirectory),
         source: ModelSource(downloadBase: entry.source))
     }
   }

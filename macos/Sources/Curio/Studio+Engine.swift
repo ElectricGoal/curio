@@ -295,6 +295,9 @@ extension Studio {
     }
     await loadModels()
     if change != nil { status = "\(name) is ready" }
+    if status == "Cancelled", let kept = (models + decisionModels).first(where: { $0.alias == alias })?.keptNote {
+      status = "Cancelled · \(kept)"
+    }
     // A failed or cancelled download drops the queued index.
     if let queued = indexAfterDownload {
       indexAfterDownload = nil

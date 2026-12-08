@@ -46,6 +46,21 @@ final class PreferencesTests: XCTestCase {
     XCTAssertEqual(PreferencesStore(url: url).load(), Preferences())
   }
 
+  func testSavedSearchesFromEarlierVersionsBecomeUserTags() throws {
+    let older = try JSONDecoder().decode(Preferences.self, from: Data(#"{"albums":["receipts","a dog"]}"#.utf8))
+    XCTAssertEqual(older.tags.map(\.name), ["receipts", "a dog"])
+    XCTAssertEqual(older.tags.map(\.description), ["receipts", "a dog"])
+    XCTAssertEqual(older.tags.first?.label, Labels.album("receipts"), "same id and prompt as the saved search")
+
+    var renamed = older
+    renamed.tags[0].name = "Bills"
+    renamed.tags[1].hidden = true
+    let reread = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(renamed))
+    XCTAssertEqual(reread.tags, renamed.tags, "once written, tags win over the old list")
+    XCTAssertEqual(reread.tags[0].label?.id, Labels.album("receipts").id)
+    XCTAssertEqual(reread.tags[0].label?.prompt, "a photo of receipts")
+  }
+
   func testRoundTripsThroughDisk() throws {
     let store = PreferencesStore(url: directory.appendingPathComponent("nested/preferences.json"))
     let saved = Preferences(model: "m", thumbnailSize: 240, sort: .newest).opening(folder: "/a")

@@ -46,6 +46,10 @@ public struct Activity: Identifiable, Equatable, Sendable {
       }
     }
 
+    /// Whether stopping keeps what was done, to be carried on later. A rebuild
+    /// is all-or-nothing: stopping one discards it and leaves the old index.
+    public var keepsProgressWhenStopped: Bool { self == .indexing || self == .deciding }
+
     /// Whether the task reads or writes the open folder's index.
     public var usesFolder: Bool {
       switch self {

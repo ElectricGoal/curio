@@ -169,20 +169,29 @@ public final class IndexStore {
   }
 
   /// What is indexed, for deciding what an update has to do.
+  ///
+  /// SQLite keys rows by bytes and Swift compares strings by meaning, so two
+  /// rows can hold one name spelled two ways ("é" as one character or as two);
+  /// the dictionaries here must not trap on them.
   public func knownFiles() throws -> [String: (modified: Double, sha1: String)] {
     Dictionary(
-      uniqueKeysWithValues: try database.query("SELECT rel_path, mtime, sha1 FROM images") {
+      try database.query("SELECT rel_path, mtime, sha1 FROM images") {
         ($0.text(0), (modified: $0.real(1), sha1: $0.text(2)))
-      })
+      }, uniquingKeysWith: { first, _ in first })
+  }
+
+  /// Every indexed path exactly as it is stored, including such double spellings.
+  public func storedPaths() throws -> [String] {
+    try database.query("SELECT rel_path FROM images") { $0.text(0) }
   }
 
   /// Files that could not be decoded last time, with the modification time
   /// they had — so they are not retried until they change.
   public func skipped() throws -> [String: Double] {
     Dictionary(
-      uniqueKeysWithValues: try database.query("SELECT rel_path, mtime FROM skipped") {
+      try database.query("SELECT rel_path, mtime FROM skipped") {
         ($0.text(0), $0.real(1))
-      })
+      }, uniquingKeysWith: { first, _ in first })
   }
 
   public func snapshot() throws -> IndexSnapshot {

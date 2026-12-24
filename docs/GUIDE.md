@@ -49,7 +49,7 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 
   <img src="images/indexing.jpg" width="640" alt="The progress panel while Curio indexes a new album: 16 of 88 images, a few seconds left">
 
-- **Pause and resume** at any time. Work is saved as it goes, so quitting mid-index or unplugging a drive loses nothing; it picks up where it stopped.
+- **Pause and resume** at any time. Work is saved as it goes, so quitting mid-index or unplugging a drive loses nothing; it picks up where it stopped. A full **rebuild** is different: it replaces the index in one piece, so stopping one (the button says **Cancel**) keeps the index you had and starts over next time.
 - When images are added or changed, Curio says how many are not searchable yet. **Update Index** (⌘U) reads only those.
 - Files that cannot be opened are noted once and not retried on every update.
 
@@ -57,7 +57,9 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 
 - Finds identical files, near-identical re-saves, or similar shots.
 - Marks one image per group to keep: the original rather than "copy of …", and for similar shots the **best shot**, the sharpest and best composed. Click another to keep that instead.
-- Extras go to the Trash, so they can be put back.
+- Extras go to the Trash, so they can be put back: **Put back** in the footer (or Edit ▸ Put Back Removed Photos, ⌥⌘Z) returns the last batch to where it was. The same works after Clean Up and after a Filter move.
+- A group is called **Identical files** only when every file in it is the same file. Copies of one shot grouped with a different frame are look-alikes to review.
+- Files changed, moved or deleted since the last index update are left out, and nothing is trashed if a listed file has gone missing meanwhile.
 
 ## View
 

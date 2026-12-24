@@ -67,6 +67,17 @@ final class FilterTests: XCTestCase {
     let stopped = FileExport.run(paths, to: out, mode: .copy, isCancelled: { true })
     XCTAssertTrue(stopped.cancelled)
     XCTAssertEqual(stopped.done, [])
+
+    // A file already in the destination (a folder inside the album) is left
+    // as it is: not renamed by a move, not multiplied by a copy.
+    let there = out.appendingPathComponent("a.jpg").path
+    for mode in FileExport.Mode.allCases {
+      let again = FileExport.run([there], to: out, mode: mode)
+      XCTAssertEqual(again.done, [])
+      XCTAssertEqual(again.failed, [])
+    }
+    XCTAssertEqual(try String(contentsOfFile: there, encoding: .utf8), "old")
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path).count, 4)
   }
 
   // MARK: - Careful steps

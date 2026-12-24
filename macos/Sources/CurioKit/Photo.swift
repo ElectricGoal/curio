@@ -101,10 +101,12 @@ public enum LibraryScanner {
     let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
     // Relative URLs come from the enumerator itself, so paths are right even
     // when the folder was reached through a symbolic link (/var → /private/var).
+    // Packages are left alone: a Photos or Lightroom library inside the folder
+    // holds files that belong to that app, not pictures to trash or move.
     guard
       let files = FileManager.default.enumerator(
         at: folder, includingPropertiesForKeys: keys,
-        options: [.skipsHiddenFiles, .producesRelativePathURLs])
+        options: [.skipsHiddenFiles, .skipsPackageDescendants, .producesRelativePathURLs])
     else { return [] }
     var found: [ScannedFile] = []
     while let url = files.nextObject() as? URL {

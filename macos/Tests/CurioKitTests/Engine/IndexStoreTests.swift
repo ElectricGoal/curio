@@ -137,6 +137,27 @@ final class IndexStoreTests: XCTestCase {
     XCTAssertEqual(try store.skipped(), [:])
   }
 
+  func testOneNameSpelledTwoWaysDoesNotTrap() throws {
+    // "é" as one character and as "e" plus an accent: two rows to SQLite, one
+    // key to a Swift dictionary.
+    let composed = "caf\u{E9}.jpg"
+    let decomposed = "cafe\u{301}.jpg"
+    XCTAssertEqual(composed, decomposed)
+    let store = try open()
+    defer { store.close() }
+    try store.save([image(composed, sha1: "aa"), image(decomposed, sha1: "bb")])
+    try store.markSkipped(composed, modified: 1)
+    try store.markSkipped(decomposed, modified: 2)
+
+    XCTAssertEqual(try store.storedPaths().count, 2)
+    XCTAssertEqual(try store.knownFiles().count, 1)
+    XCTAssertEqual(try store.skipped().count, 1)
+
+    // Each spelling can be removed on its own.
+    try store.remove([composed])
+    XCTAssertEqual(try store.storedPaths().map { Array($0.utf8) }, [Array(decomposed.utf8)])
+  }
+
   func testIdenticalFilesAreGroupedByContent() throws {
     let store = try open()
     try store.save([

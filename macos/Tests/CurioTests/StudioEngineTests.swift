@@ -189,8 +189,10 @@ final class FakeEngine: SearchEngine, @unchecked Sendable {
   func duplicates(
     folder: URL, threshold: Double, exactOnly: Bool, onProgress: @escaping ProgressHandler
   ) async throws -> DuplicatesResponse {
-    DuplicatesResponse(groups: [], redundant: 0, reclaimable: 0, threshold: threshold)
+    DuplicatesResponse(groups: duplicateGroups, redundant: 0, reclaimable: 0, threshold: threshold)
   }
+  /// What a duplicate search finds.
+  var duplicateGroups: [DuplicateGroup] = []
 
   func models() async throws -> ModelsResponse {
     ModelsResponse(models: modelList, storage: "/models", decision: decisionList)
@@ -245,6 +247,111 @@ final class StudioEngineTests: XCTestCase {
       guard Date() < deadline else { return XCTFail("timed out waiting for \(what)") }
       try await Task.sleep(for: .milliseconds(10))
     }
+  }
+
+  // MARK: - Removing photos safely
+
+  /// An indexed album with a.jpg and its copy, and the duplicates found in it.
+  private func studioWithDuplicates() async throws -> (Studio, keeper: URL, copy: URL) {
+    let keeper = folder.appendingPathComponent("a.jpg")
+    let copy = folder.appendingPathComponent("a copy.jpg")
+    try Data("x".utf8).write(to: copy)
+    engine.status = .success(FakeEngine.indexed())
+    engine.duplicateGroups = [
+      DuplicateGroup(
+        kind: "exact", similarity: 1,
+        files: [
+          ImageRecord(path: keeper.path, name: "a.jpg", size: 1, modified: 0, keep: true),
+          ImageRecord(path: copy.path, name: "a copy.jpg", size: 1, modified: 0, keep: false),
+        ])
+    ]
+    let studio = try studio()
+    studio.open(folder)
+    try await wait("the index to be known") { studio.hasIndex && studio.library.count == 2 }
+    studio.findDuplicates()
+    try await wait("duplicates") { studio.duplicates != nil && studio.activity == nil }
+    return (studio, keeper, copy)
+  }
+
+  func testChangingTheDuplicateLevelClearsWhatWasFoundAtTheOldOne() async throws {
+    let (studio, _, _) = try await studioWithDuplicates()
+    XCTAssertEqual(studio.duplicates?.sets.count, 1)
+
+    studio.duplicateMode = studio.duplicateMode
+    XCTAssertNotNil(studio.duplicates, "choosing the same level again changes nothing")
+    studio.duplicateMode = .similar
+    XCTAssertNil(studio.duplicates, "the old list must not sit under the new level's description")
+  }
+
+  func testExtrasAreNotTrashedWhenTheCopyToKeepHasGone() async throws {
+    let (studio, keeper, copy) = try await studioWithDuplicates()
+    try FileManager.default.removeItem(at: keeper)
+
+    studio.trashExtras()
+
+    XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path), "the only copy left stays")
+    XCTAssertEqual(studio.duplicates?.sets.count, 0)
+    XCTAssertEqual(studio.alert?.title, "This folder has changed")
+  }
+
+  func testReloadingDropsDuplicatesThatAreNoLongerInTheFolder() async throws {
+    let (studio, keeper, _) = try await studioWithDuplicates()
+    try FileManager.default.removeItem(at: keeper)
+
+    studio.reloadLibrary()
+    try await wait("the folder to be read again") { !studio.isScanning }
+
+    XCTAssertEqual(studio.duplicates?.sets.count, 0)
+  }
+
+  func testTrashedPhotosCanBePutBack() async throws {
+    let probe = folder.appendingPathComponent("probe.jpg")
+    try Data("x".utf8).write(to: probe)
+    var landed: NSURL?
+    guard (try? FileManager.default.trashItem(at: probe, resultingItemURL: &landed)) != nil else {
+      throw XCTSkip("no Trash available")
+    }
+    if let landed { try? FileManager.default.removeItem(at: landed as URL) }
+    let (studio, keeper, copy) = try await studioWithDuplicates()
+
+    studio.trashExtras()
+    try await wait("the copy to be trashed") { studio.library.count == 1 }
+    XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+    XCTAssertEqual(studio.lastRemoval?.files.map(\.from), [copy.path])
+
+    studio.undoLastRemoval()
+    try await wait("the copy to be back") { studio.library.count == 2 }
+    XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+    XCTAssertTrue(FileManager.default.fileExists(atPath: keeper.path))
+    XCTAssertNil(studio.lastRemoval, "one undo per removal")
+  }
+
+  func testChoosingTheOpenAlbumAgainKeepsWhatIsOnScreen() async throws {
+    let (studio, _, _) = try await studioWithDuplicates()
+    studio.page = .settings
+
+    studio.open(folder)
+
+    XCTAssertEqual(studio.page, .library, "it is the way back from Settings")
+    XCTAssertNotNil(studio.duplicates)
+    XCTAssertEqual(studio.library.count, 2)
+  }
+
+  func testReloadingWhileIndexingStillReportsTheEndOfTheRun() async throws {
+    let studio = try studio()
+    studio.open(folder)
+    try await wait("the folder to be read") { studio.indexStatus != nil }
+    engine.indexRunsUntilCancelled = true
+    studio.indexFolder()
+    try await wait("indexing to start") { studio.activity?.kind == .indexing }
+
+    studio.reloadLibrary()
+    try await wait("the folder to be read again") { !studio.isScanning }
+    engine.status = .success(FakeEngine.indexed())
+    studio.cancelActivity()
+    try await wait("indexing to stop") { studio.activity == nil }
+
+    try await wait("the paused run to be reported") { studio.hasIndex }
   }
 
   func testADriveMacOSIsBlockingIsExplainedAndBrowsingStillWorks() async throws {

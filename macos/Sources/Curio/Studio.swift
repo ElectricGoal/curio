@@ -138,7 +138,13 @@ final class Studio: ObservableObject {
 
   // Duplicates
   @Published var duplicates: DuplicateReport?
-  @Published var duplicateMode: DuplicateMode = .nearIdentical
+  /// Changing the level clears the results: they were found at the old one,
+  /// and must not sit under the new one's description with Trash still offered.
+  @Published var duplicateMode: DuplicateMode = .nearIdentical {
+    didSet { if duplicateMode != oldValue { duplicates = nil } }
+  }
+  /// The photos last moved to the Trash or to another folder, while that can be undone.
+  @Published var lastRemoval: Removal?
 
   // Tags, savedSearches and Clean Up
   @Published var curation: Curation? { didSet { junkGroups = Studio.junkGroups(curation, in: library) } }
@@ -206,6 +212,17 @@ final class Studio: ObservableObject {
   /// A newly added album waiting for the model download to finish.
   var indexAfterDownload: URL?
   var isTrashing = false
+  /// Counts re-reads of the open folder, so a newer one replaces an older one
+  /// without making work on the folder itself (an index run) look out of date.
+  var scanGeneration = 0
+  /// The index update the tags were made from.
+  var curationStamp: Double?
+
+  struct Removal: Equatable {
+    let files: [MovedFile]
+    /// "Trash", or the folder's name.
+    let destination: String
+  }
 
   /// The app as launched. Models, caches and settings live in the source
   /// checkout for a development build, or in Application Support for an
@@ -353,6 +370,7 @@ final class Studio: ObservableObject {
     reference = nil
     indexStatus = nil
     duplicates = nil
+    lastRemoval = nil
     curation = nil
     filterRun = nil
     filterPreview = []
@@ -373,6 +391,12 @@ final class Studio: ObservableObject {
       )
       return
     }
+    // Already open: choosing it again is the way back from Settings, not a
+    // request to throw away the search, the duplicates found and what is selected.
+    if url == folder {
+      if page == .settings { page = .library }
+      return
+    }
     guard !isFolderBusy else {
       status = "Wait for the current task to finish, or cancel it, before switching folders."
       return
@@ -383,7 +407,12 @@ final class Studio: ObservableObject {
     // Only an album added just now indexes itself; reopening one does not.
     autoIndexCandidate = (newlyAdded ?? !isAlbum(url)) ? url : nil
     indexAfterDownload = nil
+    scanWorker?.cancel()
+    folderGeneration += 1
     folder = url
+    // The previous album's photos must not show under this one's name while it is read.
+    library = []
+    lastRemoval = nil
     updatePreferences { $0 = $0.opening(folder: url.path) }
     albumFolders = Studio.albums(preferences.recentFolders)
     // Switching albums keeps the tab: Duplicates in one album, then in the next.
@@ -428,15 +457,15 @@ final class Studio: ObservableObject {
   func reloadLibrary() {
     guard let folder else { return }
     scanWorker?.cancel()
-    folderGeneration += 1
-    let generation = folderGeneration
+    scanGeneration += 1
+    let generation = scanGeneration
     isScanning = true
     scanCount = 0
     status = "Reading your library…"
     let sort = sort
     let report: @Sendable (Int) -> Void = { [weak self] count in
       Task { @MainActor [weak self] in
-        guard let self, self.folderGeneration == generation else { return }
+        guard let self, self.scanGeneration == generation else { return }
         self.scanCount = count
       }
     }
@@ -445,9 +474,16 @@ final class Studio: ObservableObject {
     }
     scanWorker = worker
     Task {
-      guard let photos = await worker.value, generation == folderGeneration else { return }
+      guard let photos = await worker.value, generation == scanGeneration, folder == self.folder
+      else { return }
       // The sort order may have changed while scanning.
       library = self.sort == sort ? photos : self.sort.sorted(photos)
+      // Duplicates found earlier must not list files that have since gone:
+      // with its keeper deleted, a group's "extras" would be every copy left.
+      if let report = duplicates {
+        let present = Set(photos.map(\.path))
+        duplicates = report.removing(Set(report.sets.flatMap(\.photos).map(\.path)).subtracting(present))
+      }
       albumCounts[folder.path] = photos.count
       isScanning = false
       status = library.isEmpty ? "No images in this folder" : Format.images(library.count)

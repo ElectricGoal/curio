@@ -312,6 +312,8 @@ public enum FileExport {
     public let done: [String]
     public let failed: [String]
     public let cancelled: Bool
+    /// Where each moved file went, for undoing. Empty for a copy.
+    public var moved: [MovedFile] = []
   }
 
   /// `name.ext`, or `name 2.ext`, `name 3.ext`… whichever is free in `folder`.
@@ -336,11 +338,18 @@ public enum FileExport {
   ) -> Outcome {
     var done: [String] = []
     var failed: [String] = []
+    var moved: [MovedFile] = []
     // Case-insensitive, like the default macOS file system.
     var taken: Set<String> = []
     for (number, path) in paths.enumerated() {
-      if isCancelled() { return Outcome(done: done, failed: failed, cancelled: true) }
+      if isCancelled() { return Outcome(done: done, failed: failed, cancelled: true, moved: moved) }
       let source = URL(fileURLWithPath: path)
+      // Already there (the destination is inside the album): moving it onto
+      // itself would rename it, and copying it would multiply it on each run.
+      if source.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path {
+        onProgress(number + 1, paths.count)
+        continue
+      }
       let target = freeName(for: source.lastPathComponent, in: folder, taken: taken)
       taken.insert(target.lastPathComponent.lowercased())
       do {
@@ -348,6 +357,7 @@ public enum FileExport {
           try FileManager.default.copyItem(at: source, to: target)
         } else {
           try FileManager.default.moveItem(at: source, to: target)
+          moved.append(MovedFile(from: path, to: target))
         }
         done.append(path)
       } catch {
@@ -355,6 +365,6 @@ public enum FileExport {
       }
       onProgress(number + 1, paths.count)
     }
-    return Outcome(done: done, failed: failed, cancelled: false)
+    return Outcome(done: done, failed: failed, cancelled: false, moved: moved)
   }
 }

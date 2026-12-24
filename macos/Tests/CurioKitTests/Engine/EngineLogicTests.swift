@@ -168,14 +168,16 @@ final class DuplicateFinderTests: XCTestCase {
     XCTAssertEqual(reported, Array(1...12), "progress is reported after every block")
   }
 
-  func testAClusterReportsItsClosestPairHoweverItIsSplitIntoBlocks() throws {
-    // a–b are nearly identical; c joins the cluster through a looser match.
+  func testAClusterReportsItsLoosestMembersBestMatchHoweverItIsSplitIntoBlocks() throws {
+    // a–b are nearly identical; c joins the cluster through a looser match,
+    // and it is c's match that says how alike the whole cluster is.
     let index = snapshot([("a.jpg", [1, 0, 0]), ("b.jpg", [1, 0.001, 0]), ("c.jpg", [1, 0.1, 0]), ("z.jpg", [0, 0, 1])])
-    let closest = Double(VectorMath.dot(unit([1, 0, 0]), unit([1, 0.001, 0])))
+    let loosest = Double(VectorMath.dot(unit([1, 0.001, 0]), unit([1, 0.1, 0])))
+    XCTAssertLessThan(loosest, Double(VectorMath.dot(unit([1, 0, 0]), unit([1, 0.001, 0]))))
     for blockCells in [DuplicateFinder.blockCells, 4] {
       let groups = try DuplicateFinder.nearGroups(in: index, threshold: 0.99, blockCells: blockCells)
       XCTAssertEqual(groups.map(\.paths), [["a.jpg", "b.jpg", "c.jpg"]])
-      XCTAssertEqual(groups[0].similarity, closest, accuracy: 1e-6)
+      XCTAssertEqual(groups[0].similarity, loosest, accuracy: 1e-6)
     }
   }
 
@@ -197,12 +199,36 @@ final class DuplicateFinderTests: XCTestCase {
       size: { ["a.jpg": 30, "copy of a.jpg": 30, "a-small.jpg": 5, "x.jpg": 9, "y.jpg": 8][$0] ?? 0 })
 
     XCTAssertEqual(groups.count, 2)
-    XCTAssertTrue(groups[0].isExact)
-    XCTAssertEqual(groups[0].similarity, 1)
+    XCTAssertFalse(groups[0].isExact, "a-small.jpg is not the same file, so the group is not identical files")
+    XCTAssertEqual(groups[0].similarity, 0.99)
     XCTAssertEqual(groups[0].keeper, "a.jpg", "same size: the one that is not a copy is kept")
     XCTAssertEqual(groups[0].duplicates, ["a-small.jpg", "copy of a.jpg"])
     XCTAssertFalse(groups[1].isExact)
     XCTAssertEqual(groups[1].keeper, "x.jpg", "the larger file is kept")
+  }
+
+  func testOnlyAGroupOfTheSameFileIsCalledIdentical() {
+    let alone = DuplicateFinder.groups(
+      identical: [["a.jpg", "copy of a.jpg"]], near: [(paths: ["a.jpg", "copy of a.jpg"], similarity: 1)],
+      size: { _ in 30 })
+    XCTAssertEqual(alone.map(\.isExact), [true])
+    XCTAssertEqual(alone[0].similarity, 1)
+  }
+
+  func testCopiesOfOneShotDoNotOutvoteADifferentFrame() {
+    // Two copies of frame A and a different, larger frame B that only looks
+    // like it: B must not be kept as "the largest of identical files" while
+    // both copies of A go to the Trash.
+    let groups = DuplicateFinder.groups(
+      identical: [["a.jpg", "a copy.jpg"]],
+      near: [(paths: ["a copy.jpg", "a.jpg", "b.jpg"], similarity: 0.94)],
+      size: { ["a.jpg": 10, "a copy.jpg": 10, "b.jpg": 50][$0] ?? 0 },
+      quality: { ["a.jpg": 0.9, "a copy.jpg": 0.9, "b.jpg": 0.2][$0] })
+    XCTAssertEqual(groups.count, 1)
+    XCTAssertFalse(groups[0].isExact)
+    XCTAssertEqual(groups[0].similarity, 0.94)
+    XCTAssertTrue(groups[0].isBestShot)
+    XCTAssertEqual(groups[0].keeper, "a.jpg", "the better shot is kept, and of its two copies the original")
   }
 
   func testKeeperPrefersTheOriginalWhenFilesTie() {

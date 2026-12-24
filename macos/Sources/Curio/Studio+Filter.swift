@@ -306,6 +306,7 @@ extension Studio {
       if mode == .move, !outcome.done.isEmpty {
         // They have left this folder: drop them now, then re-read it and its index.
         let gone = Set(outcome.done)
+        lastRemoval = Removal(files: outcome.moved, destination: destination.lastPathComponent)
         library = library.filter { !gone.contains($0.path) }
         curation = curation?.removing(gone)
         runFilter(immediately: true)

@@ -3,7 +3,23 @@ import CurioKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+  weak var studio: Studio?
+
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+  /// Closing the window quits, so it must not silently end a long task.
+  @MainActor func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard let activity = studio?.activity, !activity.isFinished else { return .terminateNow }
+    let alert = NSAlert()
+    alert.messageText = "Quit while Curio is still working?"
+    alert.informativeText =
+      "\(activity.kind.title) has not finished. "
+      + (activity.kind.keepsProgressWhenStopped
+        ? "What is done so far is kept." : "It will have to be started again.")
+    alert.addButton(withTitle: "Keep Working")
+    alert.addButton(withTitle: "Quit")
+    return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+  }
 }
 
 /// Entry point: the app, or its self-test when asked for on the command line.
@@ -66,7 +82,10 @@ struct CurioApp: App {
       StudioView().environmentObject(studio).frame(minWidth: 980, minHeight: 650)
         // Folders opened from Finder, the Dock icon or `open -a` arrive here.
         .onOpenURL { url in _ = studio.handleDrop([url]) }
-        .onAppear { studio.start() }
+        .onAppear {
+          delegate.studio = studio
+          studio.start()
+        }
     }
     // Without this, launching the app *with* a folder would not show the window.
     .handlesExternalEvents(matching: ["*"])
@@ -89,6 +108,12 @@ struct CurioApp: App {
         Divider()
         Button("Show Folder in Finder") { studio.revealFolder() }
           .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(studio.folder == nil)
+      }
+      CommandGroup(after: .undoRedo) {
+        // ⌘Z stays with the text being typed; this undoes what happened to files.
+        Button("Put Back Removed Photos") { studio.undoLastRemoval() }
+          .keyboardShortcut("z", modifiers: [.command, .option])
+          .disabled(studio.lastRemoval == nil || studio.activity != nil)
       }
       CommandGroup(after: .textEditing) {
         Button("Find…") { studio.focusSearch() }.keyboardShortcut("f")

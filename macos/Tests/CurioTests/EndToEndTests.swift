@@ -41,6 +41,8 @@ final class EndToEndTests: XCTestCase {
     let studio = Studio(dataRoot: root, preferencesURL: workspace.appendingPathComponent("preferences.json"))
     show(studio)
     studio.selectModel(Self.model)
+    XCTAssertTrue(studio.hasSamplePhotos, "this Mac's desktop pictures can make a sample album")
+    try await snapshot("00-welcome")
 
     // Browse: the folder's images appear before any indexing. Opened as an
     // album already in the list: a newly added one would index itself, and
@@ -133,6 +135,21 @@ final class EndToEndTests: XCTestCase {
     try await wait("similar search") { studio.results?.title == "Similar to \(example.name)" && !studio.isSearching }
     let similar = try XCTUnwrap(studio.results?.photos)
     XCTAssertEqual(similar.first?.path, example.path, "an image is most similar to itself")
+
+    // Search by part of a photo: its lower half, cut out and searched with.
+    studio.searchSimilar(toPartOf: example, region: CGRect(x: 0, y: 0.5, width: 1, height: 0.5))
+    try await wait("search by area") {
+      studio.results?.title == "Similar to Part of \(example.name)" && !studio.isSearching
+    }
+    XCTAssertFalse(studio.results?.photos.isEmpty ?? true)
+    XCTAssertEqual(studio.reference?.name, "Part of \(example.name)")
+    try await snapshot("04b-search-by-area")
+
+    // Back to the whole photo for the viewer below.
+    studio.searchSimilar(to: example)
+    try await wait("similar search again") {
+      studio.results?.title == "Similar to \(example.name)" && !studio.isSearching
+    }
     studio.showPreview(of: similar[0], in: similar)
     try await pause(1.5)
     try await snapshot("05-viewer")

@@ -67,6 +67,38 @@ public enum Labels {
     return CurationLabel(name: name ?? words, prompt: phrased, kind: .album, id: id)
   }
 
+  /// A search to try for each built-in label: a description, which a tag is
+  /// not, so the example shows what typing can find that the tag chips cannot.
+  static let exampleSearches: [String: String] = [
+    "Beach": "a quiet beach", "Mountains": "mountains in the mist", "Forest": "sunlight through trees",
+    "Snow": "fresh snow", "Sunset": "a sunset over water", "Night": "lights at night",
+    "Sky": "dramatic clouds", "Water": "calm water", "City": "a busy street",
+    "Architecture": "a tall building from below", "Indoors": "a cosy room", "Food": "a plate of food",
+    "Drinks": "a cup of coffee", "Dogs": "a dog on a sofa", "Cats": "a cat asleep",
+    "Birds": "a bird in flight", "Wildlife": "an animal in the wild", "People": "friends laughing",
+    "Portraits": "a close-up portrait", "Babies": "a smiling baby", "Cars": "a parked car",
+    "Flowers": "flowers in bloom", "Plants": "green leaves", "Art": "a colourful painting",
+    "Signs": "a street sign", "Sports": "people playing ball", "Concerts": "a stage with lights",
+    "Celebrations": "a birthday cake", "Graphics": "a logo", "Abstract": "blue and orange shapes",
+    "Screenshots": "screenshots", "Memes": "a meme", "Documents": "a printed page",
+    "Receipts": "receipts", "Whiteboards": "a whiteboard with notes",
+  ]
+  /// Shown before the folder has been labelled.
+  public static let defaultExamples = ["dog on a sofa", "sunset at the beach", "screenshots", "receipts"]
+
+  /// Searches worth trying in this folder: one for each of its most common
+  /// labels, so every suggestion finds something here.
+  public static func examples(for curation: Curation?, limit: Int = 4) -> [String] {
+    guard let curation else { return defaultExamples }
+    let common = (tags + junk)
+      .map { (label: $0, count: curation.paths(for: $0).count) }
+      .filter { $0.count > 0 && exampleSearches[$0.label.name] != nil }
+      // Most common first; a tie keeps the order of the lists above.
+      .enumerated().sorted { ($1.element.count, $0.offset) < ($0.element.count, $1.offset) }
+      .prefix(limit).compactMap { exampleSearches[$0.element.label.name] }
+    return common.isEmpty ? defaultExamples : Array(common)
+  }
+
   /// Compared to pick the best of a group of similar shots.
   public static let goodShot = "a sharp, well-lit, well-composed photo"
   public static let badShot = "a blurry, dark, badly composed photo"

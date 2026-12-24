@@ -30,6 +30,26 @@ final class CurationTests: XCTestCase {
     XCTAssertEqual(result.imageCount, 3)
   }
 
+  func testExampleSearchesComeFromWhatTheFolderHolds() {
+    let result = curation([
+      "/a.jpg": [0.30, 0.20, 0.10, 0.10],  // beach
+      "/b.jpg": [0.25, 0.25, 0.10, 0.10],  // beach and food
+      "/c.jpg": [0.10, 0.12, 0.35, 0.10],  // screenshot
+    ])
+    XCTAssertEqual(
+      Labels.examples(for: result), ["a quiet beach", "a plate of food", "screenshots"],
+      "most common label first; nothing this folder has none of")
+    XCTAssertEqual(Labels.examples(for: result, limit: 1), ["a quiet beach"])
+    XCTAssertEqual(Labels.examples(for: nil), Labels.defaultExamples, "before the folder is labelled")
+    XCTAssertEqual(Labels.examples(for: curation([:])), Labels.defaultExamples, "and when nothing is")
+  }
+
+  func testEveryTagHasAnExampleSearch() {
+    for tag in Labels.tags { XCTAssertNotNil(Labels.exampleSearches[tag.name], tag.name) }
+    let known = Set((Labels.tags + Labels.junk).map(\.name))
+    XCTAssertEqual(Set(Labels.exampleSearches.keys).subtracting(known), [], "no example for a label that is gone")
+  }
+
   func testClutterNeedsToBeTheClearBestLabel() {
     let result = curation(["/x.jpg": [0.30, 0.10, 0.299, 0.10]])
     XCTAssertEqual(result.paths(for: screenshot), [], "a beach that looks a bit like a screen is kept")

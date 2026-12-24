@@ -218,6 +218,13 @@ final class Studio: ObservableObject {
   /// The index update the tags were made from.
   var curationStamp: Double?
 
+  /// The pictures a sample album is made from: the desktop pictures every Mac has.
+  static var sampleSource = URL(fileURLWithPath: "/System/Library/Desktop Pictures/.thumbnails")
+  /// Where the sample album is kept, with the app's own data.
+  let sampleFolder: URL
+  /// Whether there is anything to make a sample album from, looked up once.
+  private(set) lazy var hasSamplePhotos = !Studio.samples(in: Studio.sampleSource).isEmpty
+
   struct Removal: Equatable {
     let files: [MovedFile]
     /// "Trash", or the folder's name.
@@ -243,6 +250,7 @@ final class Studio: ObservableObject {
   ///   - dataRoot: where settings are kept (and models, for the default engine).
   ///   - engine: the search backend; tests pass a stand-in.
   init(dataRoot: URL, preferencesURL: URL? = nil, engine: (any SearchEngine)? = nil) {
+    sampleFolder = dataRoot.appendingPathComponent(".runtime/Sample Photos")
     self.engine = engine ?? NativeEngine(dataRoot: dataRoot)
     store = PreferencesStore(
       url: preferencesURL ?? dataRoot.appendingPathComponent(".runtime/preferences.json"))
@@ -328,6 +336,37 @@ final class Studio: ObservableObject {
     panel.message = "Choose folders of images to add as albums. Select several to add them at once."
     guard panel.runModal() == .OK else { return }
     addAlbums(panel.urls)
+  }
+
+  nonisolated static func samples(in folder: URL) -> [URL] {
+    ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+      .filter(LibraryScanner.isImage).sorted { $0.lastPathComponent < $1.lastPathComponent }
+  }
+
+  /// Makes an album of sample pictures and opens it, so search can be tried
+  /// before choosing a folder of one's own. The pictures are copied: the album
+  /// keeps its index beside them, and the system's folder is not ours to write in.
+  func addSampleAlbum() {
+    let source = Studio.sampleSource
+    let folder = sampleFolder
+    Task {
+      let ready = await Task.detached { () -> Bool in
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for picture in Studio.samples(in: source) {
+          // What is already there stays, so adding the album again costs nothing.
+          try? FileManager.default.copyItem(
+            at: picture, to: folder.appendingPathComponent(picture.lastPathComponent))
+        }
+        return !Studio.samples(in: folder).isEmpty
+      }.value
+      guard ready else {
+        alert = AlertMessage(
+          title: "The sample photos could not be added",
+          message: "Curio could not copy the desktop pictures that come with macOS. Add a folder of your own instead.")
+        return
+      }
+      addAlbums([folder])
+    }
   }
 
   /// Adds folders as albums and opens the first; one not already an album may index itself.

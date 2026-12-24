@@ -175,14 +175,24 @@ extension Studio {
 
   /// Has the decision model look at the images reaching this step that it has
   /// not seen yet. Each answer is kept, so stopping part-way loses nothing.
+  ///
+  /// Later steps answered by the same model are asked in the same pass. Reading
+  /// the picture is nearly all of the cost: measured on Liquid d1-2B (8-bit),
+  /// one question took 0.25 s an image and six took 0.31 s. And every image a
+  /// later step can see is among those reaching this one, so those steps then
+  /// have nothing left to look at.
   func lookAtImages(for id: UUID) {
     guard let folder, activity == nil, !isFiltering, let run = filterRun,
       let index = filterSteps.firstIndex(where: { $0.id == id }), run.stages.indices.contains(index),
       filterSteps[index].careful, filterSteps[index].isActive
     else { return }
     let paths = run.stages[index].unchecked
-    let question = filterSteps[index].question
     let alias = decisionAlias(for: filterSteps[index]) ?? DecisionCatalog.defaultAlias
+    let questions = filterSteps[(index + 1)...]
+      .filter { $0.careful && $0.isActive && decisionAlias(for: $0) == alias }
+      .reduce(into: [filterSteps[index].question]) { asked, step in
+        if !asked.contains(step.question) { asked.append(step.question) }
+      }
     guard !paths.isEmpty else { return }
     let engine = engine
     Task {
@@ -195,13 +205,14 @@ extension Studio {
       }
       let answered = await perform(.deciding) { progress in
         try await engine.decisions(
-          folder: folder, model: model.alias, paths: paths, questions: [question], asking: true,
+          folder: folder, model: model.alias, paths: paths, questions: questions, asking: true,
           onProgress: progress)
       }
       if let answered {
         let skipped = answered.unanswered.count + answered.unreadable.count
         status =
           "Looked at \(Format.images(paths.count - skipped))"
+          + (questions.count > 1 ? " for \(questions.count) steps at once" : "")
           + (skipped == 0 ? "" : " · \(Format.count(skipped)) could not be read")
       }
       // Also after stopping part-way: the answers given so far count.
@@ -306,7 +317,7 @@ extension Studio {
       if mode == .move, !outcome.done.isEmpty {
         // They have left this folder: drop them now, then re-read it and its index.
         let gone = Set(outcome.done)
-        lastRemoval = Removal(files: outcome.moved, destination: destination.lastPathComponent)
+        remember(outcome.moved, to: destination.lastPathComponent)
         library = library.filter { !gone.contains($0.path) }
         curation = curation?.removing(gone)
         runFilter(immediately: true)

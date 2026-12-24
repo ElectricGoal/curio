@@ -191,6 +191,7 @@ extension Studio {
         }
         status = response.cancelled ? "Indexing paused" : "Ready to search"
         duplicates = nil  // found against the previous index
+        folderCheck = nil
         if rebuild {
           clearSearch()
           curation = nil  // labelled with the old index; redone below

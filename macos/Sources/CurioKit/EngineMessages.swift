@@ -309,6 +309,39 @@ public struct PromptScores: Sendable, Equatable {
   }
 }
 
+/// The pictures in another folder, sorted by whether an album already has them.
+public struct FolderComparison: Sendable, Equatable {
+  public struct Match: Sendable, Equatable {
+    /// The picture in the other folder.
+    public let file: ImageRecord
+    /// The album's own copy of it.
+    public let existing: String
+    /// Byte for byte the same file; otherwise the same picture saved again.
+    public let isExact: Bool
+    public let similarity: Double
+
+    public init(file: ImageRecord, existing: String, isExact: Bool, similarity: Double) {
+      self.file = file
+      self.existing = existing
+      self.isExact = isExact
+      self.similarity = similarity
+    }
+  }
+
+  /// Not in the album.
+  public let new: [ImageRecord]
+  /// Already in the album.
+  public let present: [Match]
+  /// Could not be opened as pictures, so nothing is known about them.
+  public let unreadable: [String]
+
+  public init(new: [ImageRecord], present: [Match], unreadable: [String] = []) {
+    self.new = new
+    self.present = present
+    self.unreadable = unreadable
+  }
+}
+
 public struct DuplicatesResponse: Decodable, Sendable, Equatable {
   public let groups: [DuplicateGroup]
   public let redundant: Int

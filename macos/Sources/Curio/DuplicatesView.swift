@@ -16,6 +16,8 @@ struct DuplicatesView: View {
         message(
           "Index this folder first",
           "Finding duplicates uses the same index as search, so nothing needs to be read twice.")
+      } else if let check = studio.folderCheck {
+        FolderCheckView(check: check)
       } else if let report = studio.duplicates {
         if report.sets.isEmpty {
           message("No duplicates found", "Try a looser matching level to catch near-copies.")
@@ -59,7 +61,11 @@ struct DuplicatesView: View {
       Text(studio.duplicateMode.explanation).font(.swissCaption)
         .foregroundStyle(Theme.mutedForeground).lineLimit(2)
       Spacer(minLength: Theme.Space.m)
+      Button("Check a Folder…") { studio.chooseFolderToCheck() }
+        .buttonStyle(.swiss).disabled(studio.folder == nil || studio.activity != nil)
+        .help("See which photos in another folder, such as a camera card, this album already has")
       Button(studio.duplicates == nil ? "Find Duplicates" : "Search Again") {
+        studio.folderCheck = nil
         studio.findDuplicates()
       }
       .buttonStyle(.swissPrimary).disabled(studio.folder == nil || studio.activity != nil)
@@ -179,5 +185,98 @@ private struct DuplicateSection: View {
         }
       }.font(.swissCaption)
     }.frame(width: Self.tile, alignment: .leading)
+  }
+}
+
+/// What another folder holds that this album does not, and what it already has.
+private struct FolderCheckView: View {
+  private static let tile: CGFloat = 152
+
+  @EnvironmentObject private var studio: Studio
+  let check: Studio.FolderCheck
+
+  private var columns: [GridItem] {
+    [GridItem(.adaptive(minimum: Self.tile, maximum: Self.tile), spacing: Theme.Space.m, alignment: .top)]
+  }
+
+  var body: some View {
+    let result = check.result
+    VStack(alignment: .leading, spacing: Theme.Space.m) {
+      summary(result)
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: Theme.Space.m) {
+          if !result.new.isEmpty {
+            Eyebrow(text: "New · \(Format.count(result.new.count))")
+            LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Space.m) {
+              ForEach(result.new, id: \.path) { file in tile(file, note: Format.bytes(file.size)) }
+            }
+            Hairline()
+          }
+          if !result.present.isEmpty {
+            Eyebrow(text: "Already in this album · \(Format.count(result.present.count))")
+            LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Space.m) {
+              ForEach(result.present, id: \.file.path) { match in
+                tile(
+                  match.file,
+                  note: match.isExact ? "Identical file" : "Same picture · \(Format.score(match.similarity))",
+                  existing: match.existing)
+              }
+            }
+          }
+        }.padding(.bottom, Theme.Space.m)
+      }
+    }
+  }
+
+  private func summary(_ result: FolderComparison) -> some View {
+    HStack(alignment: .center, spacing: Theme.Space.m) {
+      VStack(alignment: .leading, spacing: Theme.Space.xs) {
+        Text(
+          result.new.isEmpty && result.present.isEmpty
+            ? "No pictures in \(check.source.lastPathComponent)"
+            : "\(Format.count(result.new.count)) new · \(Format.count(result.present.count)) already in this album"
+        ).font(.swissTitle)
+        Text(detail(result)).font(.swissCaption).foregroundStyle(Theme.mutedForeground)
+      }
+      Spacer(minLength: Theme.Space.m)
+      if !result.new.isEmpty {
+        Button("Copy \(Format.count(result.new.count)) New into This Album") { studio.copyNewPhotos() }
+          .buttonStyle(.swissPrimary).disabled(studio.activity != nil)
+      }
+      Button("Done") { studio.folderCheck = nil }.buttonStyle(.swiss)
+    }.panel(emphasis: Theme.ink)
+  }
+
+  private func detail(_ result: FolderComparison) -> String {
+    var text = "From \(check.source.lastPathComponent). A photo counts as already here when the album has the same file, or the same picture saved again."
+    if !result.new.isEmpty {
+      text += " New photos are copied into a folder named \(check.source.lastPathComponent) inside the album; the originals stay where they are."
+    }
+    if !result.unreadable.isEmpty {
+      text += " \(Format.count(result.unreadable.count)) could not be opened and \(result.unreadable.count == 1 ? "was" : "were") left out."
+    }
+    return text
+  }
+
+  private func tile(_ file: ImageRecord, note: String, existing: String? = nil) -> some View {
+    VStack(alignment: .leading, spacing: Theme.Space.xs) {
+      Thumbnail(path: file.path).frame(width: Self.tile, height: Self.tile)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        .contextMenu {
+          Button("Show in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)])
+          }
+          if let existing {
+            Button("Show the Album's Copy in Finder") {
+              NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: existing)])
+            }
+          }
+        }
+      Text(file.name).font(.swissCaption).lineLimit(1).truncationMode(.middle)
+      Text(note).font(.swissCaption).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+    }
+    .frame(width: Self.tile, alignment: .leading)
+    .accessibilityElement(children: .combine)
+    .help(existing.map { "In the album as \(URL(fileURLWithPath: $0).lastPathComponent)" } ?? file.name)
   }
 }

@@ -41,6 +41,10 @@ public protocol SearchEngine: Sendable {
   func duplicates(
     folder: URL, threshold: Double, exactOnly: Bool, onProgress: @escaping ProgressHandler
   ) async throws -> DuplicatesResponse
+  /// Which pictures in `other` the indexed `folder` already has: the same
+  /// file, or the same picture saved again. Reads `other` without writing to it.
+  func compare(folder: URL, with other: URL, onProgress: @escaping ProgressHandler) async throws
+    -> FolderComparison
   func models() async throws -> ModelsResponse
   func downloadModel(_ alias: String, onProgress: @escaping ProgressHandler) async throws -> ModelChange
   func deleteModel(_ alias: String) async throws -> ModelChange

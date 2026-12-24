@@ -98,6 +98,26 @@ final class StudioFilterTests: XCTestCase {
     XCTAssertTrue(studio.status.hasPrefix("Looked at 3"), studio.status)
   }
 
+  func testLookNowAlsoAsksWhatLaterStepsOfTheSameModelWillWantToKnow() async throws {
+    let studio = try await studio(careful: true)
+    // A second careful step, one answered by description and one that asks
+    // another model: only the first of these rides along.
+    for text in ["outdoors", "smiling", "at night"] { studio.addStep(.keep, text: text) }
+    let steps = studio.filterSteps
+    studio.updateStep(steps[1].id) { $0.careful = true }
+    studio.updateStep(steps[3].id) { $0.model = "d1-2b-4bit" }
+    studio.runFilter(immediately: true)
+    try await wait("the chain to run") { studio.filterRun?.stages.count == 4 && !studio.isFiltering }
+
+    studio.lookAtImages(for: steps[0].id)
+    try await wait("the model to finish") { studio.uncheckedCount(at: 0) == 0 && studio.activity == nil }
+
+    let asked = try XCTUnwrap(engine.decisionRequests.first { $0.asking })
+    XCTAssertEqual(asked.questions, [studio.filterSteps[0].question, studio.filterSteps[1].question])
+    XCTAssertEqual(engine.decisionRequests.filter { $0.asking }.count, 1, "one pass, not one per step")
+    XCTAssertTrue(studio.status.hasPrefix("Looked at 3 images for 2 steps at once"), studio.status)
+  }
+
   func testStoppingPartWayKeepsWhatWasAnswered() async throws {
     engine.decidingRunsUntilCancelled = true
     let studio = try await studio(careful: true)

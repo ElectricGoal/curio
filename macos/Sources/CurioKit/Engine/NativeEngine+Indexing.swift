@@ -169,7 +169,7 @@ extension NativeEngine {
   typealias Prepared = Result<PreparedImage, ImagePreprocessor.Failure>
 
   /// Decodes a batch on background threads, in order, keeping why each failure happened.
-  private static func prepare(_ batch: [ScannedFile], side: Int) async -> [Prepared] {
+  static func prepare(_ batch: [ScannedFile], side: Int) async -> [Prepared] {
     await withTaskGroup(of: (Int, Prepared).self) { group in
       for (index, file) in batch.enumerated() {
         group.addTask {

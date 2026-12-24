@@ -14,6 +14,8 @@ struct PreviewView: View {
   /// The current magnification, as the zoomable image reports it.
   @State private var zoom: CGFloat = 1
   @State private var zoomRequest: ZoomRequest?
+  /// Dragging over the photo chooses a part of it to search for.
+  @State private var selectingArea = false
   /// The viewer's own key handling while it is open (see `listenToKeys`).
   @State private var keyMonitor: Any?
 
@@ -60,6 +62,13 @@ struct PreviewView: View {
         zoomRequest = ZoomRequest(magnification: min(ZoomableImage.range.upperBound, zoom * 1.5))
       }.disabled(zoom >= ZoomableImage.range.upperBound - 0.01)
       Button("Find Similar") { studio.searchSimilar(to: photo) }.buttonStyle(.swiss)
+      Button(selectingArea ? "Cancel Area" : "Search Area") {
+        selectingArea.toggle()
+        // The area is chosen on the whole photo, so it is shown whole.
+        if selectingArea, zoom > 1.01 { zoomRequest = ZoomRequest(magnification: 1) }
+      }
+      .buttonStyle(.swiss).disabled(image == nil)
+      .help("Drag over part of the photo to find photos like just that part")
       Menu {
         PhotoMenu(photo: photo)
       } label: {
@@ -81,6 +90,14 @@ struct PreviewView: View {
           DispatchQueue.main.async { zoom = magnification }
         }
         .accessibilityLabel(photo.name)
+        .overlay {
+          if selectingArea {
+            AreaSelector(imageSize: image.size) { region in
+              selectingArea = false
+              studio.searchSimilar(toPartOf: photo, region: region)
+            }
+          }
+        }
       } else if failed {
         Text("This image could not be opened.").foregroundStyle(Theme.mutedForeground)
       } else {
@@ -163,6 +180,7 @@ struct PreviewView: View {
 
   private func load() async {
     zoom = 1
+    selectingArea = false
     failed = false
     originalSize = nil
     // Show the grid's thumbnail instantly, then sharpen.
@@ -174,6 +192,53 @@ struct PreviewView: View {
       originalSize = loaded.originalSize
     } else if image == nil {
       failed = true
+    }
+  }
+}
+
+/// Laid over the photo while an area is being chosen: a drag draws the
+/// rectangle, and letting go searches for what is inside it.
+private struct AreaSelector: View {
+  let imageSize: CGSize
+  /// Called with the area in fractions of the photo, from its top left.
+  let onSelect: (CGRect) -> Void
+  @State private var selection: CGRect?
+
+  var body: some View {
+    GeometryReader { proxy in
+      let picture = ImageCrop.fitted(imageSize, in: proxy.size)
+      ZStack(alignment: .topLeading) {
+        // Takes the drag, so it neither pans the photo nor drags its file out.
+        Color.black.opacity(selection == nil ? 0.35 : 0.001)
+        if let selection {
+          Rectangle().fill(Color.white.opacity(0.12))
+            .overlay(Rectangle().strokeBorder(Color.white, lineWidth: Theme.rule))
+            .frame(width: selection.width, height: selection.height)
+            .offset(x: selection.minX, y: selection.minY)
+        } else {
+          Text("Drag over the part to search for")
+            .font(.swissBody).foregroundStyle(Color.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+      }
+      .contentShape(Rectangle())
+      .gesture(
+        DragGesture(minimumDistance: 2)
+          .onChanged { drag in
+            selection = ImageCrop.selection(from: drag.startLocation, to: drag.location, within: picture)
+          }
+          .onEnded { _ in
+            let chosen = selection.flatMap { ImageCrop.unit($0, in: picture) }
+            selection = nil
+            if let chosen { onSelect(chosen) }
+          }
+      )
+      .onHover { inside in
+        if inside { NSCursor.crosshair.push() } else { NSCursor.pop() }
+      }
+      .accessibilityElement()
+      .accessibilityLabel("Choose an area of the photo to search for")
+      .accessibilityHint("Drag over the photo. Find Similar searches with the whole photo.")
     }
   }
 }

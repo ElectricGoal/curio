@@ -158,8 +158,6 @@ struct LibraryView: View {
         lineWidth: searchFocused ? Theme.rule : Theme.hairline))
   }
 
-  private static let examples = ["dog on a sofa", "sunset at the beach", "screenshots", "receipts"]
-
   /// A few searches to try, whenever the search field is empty.
   @ViewBuilder private var exampleSearches: some View {
     if studio.query.isEmpty, studio.reference == nil, studio.hasIndex,
@@ -168,7 +166,8 @@ struct LibraryView: View {
       FlowLayout {
         // Set apart from the tag chips below, which filter rather than search.
         Text("Try").font(.swissCaption).foregroundStyle(Theme.mutedForeground).frame(minHeight: 26)
-        ForEach(Self.examples, id: \.self) { example in
+        // From what this album holds, so each one finds something here.
+        ForEach(Labels.examples(for: studio.curation), id: \.self) { example in
           Chip(title: example, selected: false, symbol: "magnifyingglass") {
             studio.query = example
             studio.submitSearch()
@@ -492,8 +491,14 @@ struct LibraryView: View {
       Text("An album is a folder of photos. Add as many as you like, then search each by description, find duplicates, clean up clutter and filter in steps. Drop folders anywhere in this window, or use + in the sidebar. Nothing leaves your Mac.")
         .font(.swissBody).foregroundStyle(Theme.mutedForeground)
         .frame(maxWidth: 460, alignment: .leading)
-      Button("Add Album…", action: studio.chooseFolder).buttonStyle(.swissPrimary)
-        .padding(.top, Theme.Space.s)
+      HStack(spacing: Theme.Space.s) {
+        Button("Add Album…", action: studio.chooseFolder).buttonStyle(.swissPrimary)
+        if studio.hasSamplePhotos {
+          Button("Try with Sample Photos") { studio.addSampleAlbum() }.buttonStyle(.swiss)
+            .help("Makes an album from the desktop pictures that come with macOS, to try search on.")
+        }
+      }
+      .padding(.top, Theme.Space.s)
     }
     .padding(.top, Theme.Space.xl)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

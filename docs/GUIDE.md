@@ -17,8 +17,9 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 
 - **Describe what you want** — "a quiet beach at sunset", "receipts", "dog on a sofa" — and results update as you type.
 - **Search by example**: click the image button, drop an image onto the window, or choose **Find Similar** on any photo.
+- **Search by part of a photo**: open a photo, choose **Search Area** and drag over the part you mean (the lamp, not the whole room). Curio searches with just that part; words typed afterwards steer it as with any example.
 - **Combine an image with words**: after searching by example, type to steer the results — "at night", or "-people" to leave people out. Separate several with commas.
-- Until you type, a few example searches sit under the search bar; click one to try it.
+- Until you type, a few example searches sit under the search bar; click one to try it. They are chosen from what the album holds, so each one finds something.
 - Searches take milliseconds once the model is loaded. Esc returns to the full library.
 
 ## Tags
@@ -45,6 +46,7 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 
 ## Index once, stay current
 
+- No folder to hand? On the first page, **Try with Sample Photos** makes an album from the desktop pictures that come with macOS (copied into Curio's own data folder) so search can be tried straight away. Remove it from the sidebar like any album.
 - Once a search model is installed, a newly added album of up to 5,000 images in a folder Curio can write to indexes itself. A bigger folder waits for you to choose **Index Now**; as the index is kept inside the folder, Curio does not start on its own in one it cannot write to. A panel above the photos shows the progress and the time left, with **Pause**.
 
   <img src="images/indexing.jpg" width="640" alt="The progress panel while Curio indexes a new album: 16 of 88 images, a few seconds left">

@@ -54,7 +54,7 @@ open /Applications/Curio.app
 
 ## Features
 
-- **Search by meaning**: type "a quiet beach at sunset" or "receipts" and results update as you type, or search by example image and steer it with words ("at night", "-people").
+- **Search by meaning**: type "a quiet beach at sunset" or "receipts" and results update as you type, or search by example image (or by one part of a photo) and steer it with words ("at night", "-people").
 - **Find duplicates**: identical files, re-saves and similar shots, with the best shot marked to keep; extras go to the Trash.
 - **Clean Up**: gathers screenshots, memes, receipts, blurry and dark shots for you to review and remove in one step.
 - **Filter in steps**: a chain of keep/remove steps by description, with an optional vision model ([Liquid d1-2B](https://huggingface.co/LiquidAI/d1-2B)) that looks at each image when a step has to be right; copy or move the result to a folder.

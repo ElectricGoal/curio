@@ -72,6 +72,24 @@ extension Studio {
     searchSimilar(toImageAt: photo.path, named: photo.name)
   }
 
+  /// Searches for photos like one part of a photo: the lamp, not the whole
+  /// room. `region` is in fractions of the photo as shown, from its top left.
+  func searchSimilar(toPartOf photo: Photo, region: CGRect) {
+    guard checkSearchable(interactive: true) else { return }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("curio-areas")
+    // Only the latest cut is kept: it is the reference until the next search by image.
+    try? FileManager.default.removeItem(at: directory)
+    let cut = directory.appendingPathComponent(UUID().uuidString + ".png")
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try ImageCrop.write(region, of: photo.url, to: cut)
+    } catch {
+      alert = AlertMessage(title: "That area could not be searched", message: error.localizedDescription)
+      return
+    }
+    searchSimilar(toImageAt: cut.path, named: "Part of \(photo.name)")
+  }
+
   func searchSimilar(toImageAt path: String, named name: String) {
     liveSearch?.cancel()
     guard checkSearchable(interactive: true), let folder else { return }

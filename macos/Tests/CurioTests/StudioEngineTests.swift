@@ -140,13 +140,19 @@ final class FakeEngine: SearchEngine, @unchecked Sendable {
   func search(
     folder: URL, similarTo imagePath: String, limit: Int, onProgress: @escaping ProgressHandler
   ) async throws -> SearchResponse {
-    SearchResponse(images: [], total: 0, model: "clip-vit-b32")
+    lock.withLock { storedImageSearches.append(imagePath) }
+    return SearchResponse(images: [], total: 0, model: "clip-vit-b32")
   }
+
+  /// The image each search by example was given.
+  var imageSearches: [String] { lock.withLock { storedImageSearches } }
+  private var storedImageSearches: [String] = []
 
   func search(
     folder: URL, similarTo imagePath: String, adding: [String], removing: [String], limit: Int,
     onProgress: @escaping ProgressHandler
   ) async throws -> SearchResponse {
+    lock.withLock { storedImageSearches.append(imagePath) }
     lock.withLock { storedSearches.append((adding + removing.map { "-" + $0 }).joined(separator: ",")) }
     return SearchResponse(images: [], total: 0, model: "clip-vit-b32")
   }
@@ -247,6 +253,70 @@ final class StudioEngineTests: XCTestCase {
       guard Date() < deadline else { return XCTFail("timed out waiting for \(what)") }
       try await Task.sleep(for: .milliseconds(10))
     }
+  }
+
+  // MARK: - First minute
+
+  func testASampleAlbumIsMadeFromTheSystemsPicturesAndOpened() async throws {
+    let pictures = folder.appendingPathComponent("system")
+    try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+    for name in ["one.heic", "two.heic", "notes.txt"] {
+      try Data(name.utf8).write(to: pictures.appendingPathComponent(name))
+    }
+    let before = Studio.sampleSource
+    Studio.sampleSource = pictures
+    defer { Studio.sampleSource = before }
+    let studio = try studio()
+    XCTAssertTrue(studio.hasSamplePhotos)
+
+    studio.addSampleAlbum()
+    try await wait("the sample album to open") { studio.folder != nil && studio.library.count == 2 }
+
+    XCTAssertEqual(studio.folder?.lastPathComponent, "Sample Photos")
+    XCTAssertEqual(studio.albumFolders.count, 1)
+    XCTAssertEqual(Set(studio.library.map(\.name)), ["one.heic", "two.heic"], "pictures only")
+
+    // Asking again reuses the album and what was copied.
+    studio.addSampleAlbum()
+    try await Task.sleep(for: .milliseconds(200))
+    XCTAssertEqual(studio.albumFolders.count, 1)
+    XCTAssertEqual(studio.library.count, 2)
+  }
+
+  func testNoSampleAlbumIsOfferedWhereThereAreNoPictures() throws {
+    let before = Studio.sampleSource
+    Studio.sampleSource = folder.appendingPathComponent("missing")
+    defer { Studio.sampleSource = before }
+    XCTAssertFalse(try studio().hasSamplePhotos)
+  }
+
+  func testSearchingByPartOfAPhotoSearchesWithThatPartCutOut() async throws {
+    let picture = folder.appendingPathComponent("room.png")
+    let bitmap = try XCTUnwrap(
+      NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 20, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: picture)
+    engine.status = .success(FakeEngine.indexed())
+    let studio = try studio()
+    studio.open(folder)
+    try await wait("the index to be known") { studio.hasIndex && studio.library.count == 2 }
+    let photo = try XCTUnwrap(studio.library.first { $0.name == "room.png" })
+
+    studio.searchSimilar(toPartOf: photo, region: CGRect(x: 0.5, y: 0, width: 0.5, height: 1))
+    try await wait("the search") { engine.imageSearches.count == 1 }
+
+    let cut = try XCTUnwrap(engine.imageSearches.first)
+    XCTAssertNotEqual(cut, picture.path, "the part, not the whole photo")
+    XCTAssertEqual(NSImageRep(contentsOfFile: cut)?.pixelsWide, 20)
+    XCTAssertEqual(studio.reference?.name, "Part of room.png")
+    XCTAssertEqual(studio.reference?.path, cut, "typed words then refine the same part")
+
+    // a.jpg is not a picture: said plainly, and the search on screen is left alone.
+    let broken = try XCTUnwrap(studio.library.first { $0.name == "a.jpg" })
+    studio.searchSimilar(toPartOf: broken, region: CGRect(x: 0, y: 0, width: 1, height: 1))
+    XCTAssertEqual(studio.alert?.title, "That area could not be searched")
+    XCTAssertEqual(studio.reference?.path, cut)
   }
 
   // MARK: - Removing photos safely

@@ -21,7 +21,9 @@ public enum DuplicateFinder {
   private static let copyName = try! NSRegularExpression(
     pattern: #"^copy of |\bcopy( \d+)?$|\(\d+\)$"#, options: [.caseInsensitive])
 
-  /// Clusters of images at least `threshold` alike, with each cluster's best score.
+  /// Clusters of images at least `threshold` alike. A cluster's score is that of
+  /// its least alike member's closest match, so one near-identical pair in a
+  /// burst does not make the whole burst look like re-saves of one picture.
   ///
   /// Compares a block of rows at a time so memory stays at block × n, not n × n.
   /// `onProgress(rowsCompared, rows)` is called after each block, and
@@ -35,9 +37,9 @@ public enum DuplicateFinder {
     let transposed = VectorMath.transposed(
       snapshot.matrix, rows: rows, dimension: snapshot.dimension)
     var clusters = UnionFind(count: rows)
-    // Each image's closest match so far. A cluster's best score is the best of
-    // its members', so matching pairs never need to be kept: a burst of a
-    // thousand near-identical shots would otherwise mean half a million of them.
+    // Each image's closest match so far. A cluster's score comes from its
+    // members', so matching pairs never need to be kept: a burst of a thousand
+    // near-identical shots would otherwise mean half a million of them.
     var closest = [Float](repeating: 0, count: rows)
     let blockRows = max(1, min(1024, blockCells / rows))
     var start = 0
@@ -62,12 +64,14 @@ public enum DuplicateFinder {
     return clusters.groups().map { members in
       (
         paths: members.map { snapshot.paths[$0] }.sorted(),
-        similarity: Double(members.map { closest[$0] }.max() ?? threshold)
+        similarity: Double(members.map { closest[$0] }.min() ?? threshold)
       )
     }
   }
 
   /// Merges identical-file groups with look-alike clusters and picks a keeper for each.
+  /// A merged group is exact only when every file in it is the same file: copies
+  /// of one shot grouped with a different frame are look-alikes to review.
   ///
   /// `quality` scores how good a shot looks; when every member of a group of
   /// separate shots has one, the best-looking is kept rather than the largest.
@@ -88,24 +92,27 @@ public enum DuplicateFinder {
     var clusters = UnionFind(count: names.count)
     for group in identicalIDs { for member in group.dropFirst() { clusters.union(group[0], member) } }
     for (group, _) in nearIDs { for member in group.dropFirst() { clusters.union(group[0], member) } }
-    var exactRoots: Set<Int> = []
+    var identicalCount: [Int: Int] = [:]
     var similarity: [Int: Double] = [:]
-    for group in identicalIDs where !group.isEmpty { exactRoots.insert(clusters.find(group[0])) }
+    for group in identicalIDs where !group.isEmpty {
+      let root = clusters.find(group[0])
+      identicalCount[root] = max(identicalCount[root] ?? 0, Set(group).count)
+    }
     for (group, score) in nearIDs where !group.isEmpty {
       let root = clusters.find(group[0])
-      similarity[root] = max(similarity[root] ?? 0, score)
+      similarity[root] = min(similarity[root] ?? 1, score)
     }
     return clusters.groups().map { members -> Group in
       let root = clusters.find(members[0])
       let paths = members.map { names[$0] }
-      let isExact = exactRoots.contains(root)
+      let isExact = identicalCount[root] == members.count
       let score = isExact ? 1 : (similarity[root] ?? 1)
       let qualities = paths.compactMap(quality)
       let byQuality = !isExact && score < resaveSimilarity && qualities.count == paths.count
-      let keeper =
-        byQuality
-        ? zip(paths, qualities).max { ($0.1, $1.0) < ($1.1, $0.0) }!.0
-        : keeper(among: paths, size: size)
+      // Copies of the best shot score the same; among them the usual rule decides.
+      let best = qualities.max()
+      let keeper = keeper(
+        among: byQuality ? zip(paths, qualities).filter { $0.1 == best }.map(\.0) : paths, size: size)
       return Group(
         isExact: isExact, similarity: score, keeper: keeper,
         duplicates: paths.filter { $0 != keeper }.sorted(), isBestShot: byQuality)

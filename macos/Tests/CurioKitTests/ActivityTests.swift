@@ -212,6 +212,34 @@ final class DuplicateTests: XCTestCase {
     XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
   }
 
+  func testMovedFilesArePutBackUnlessTheirPlaceIsTaken() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let away = directory.appendingPathComponent("away")
+    try FileManager.default.createDirectory(at: away, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    // a.jpg came from a subfolder that has since been removed; b.jpg's place was taken.
+    let a = MovedFile(from: directory.appendingPathComponent("trip/a.jpg").path, to: away.appendingPathComponent("a.jpg"))
+    let b = MovedFile(from: directory.appendingPathComponent("b.jpg").path, to: away.appendingPathComponent("b 2.jpg"))
+    let lost = MovedFile(from: directory.appendingPathComponent("c.jpg").path, to: away.appendingPathComponent("c.jpg"))
+    try Data("a".utf8).write(to: a.to)
+    try Data("b".utf8).write(to: b.to)
+    try Data("newer".utf8).write(to: URL(fileURLWithPath: b.from))
+
+    let outcome = MovedFile.putBack([a, b, lost])
+
+    XCTAssertEqual(outcome.restored, [a.from])
+    XCTAssertEqual(outcome.failed, [b.from, lost.from])
+    XCTAssertEqual(try String(contentsOfFile: a.from, encoding: .utf8), "a")
+    XCTAssertEqual(try String(contentsOfFile: b.from, encoding: .utf8), "newer", "nothing is overwritten")
+    XCTAssertTrue(FileManager.default.fileExists(atPath: b.to.path), "and what could not go back stays where it is")
+  }
+
+  func testOnlyATaskThatKeepsItsProgressIsPaused() {
+    XCTAssertTrue(Activity.Kind.indexing.keepsProgressWhenStopped)
+    XCTAssertTrue(Activity.Kind.deciding.keepsProgressWhenStopped)
+    XCTAssertFalse(Activity.Kind.rebuilding.keepsProgressWhenStopped, "a stopped rebuild is discarded")
+  }
+
   func testModesMapToThresholds() {
     XCTAssertEqual(DuplicateMode.exact.threshold, 1.0)
     XCTAssertLessThan(DuplicateMode.similar.threshold, DuplicateMode.nearIdentical.threshold)

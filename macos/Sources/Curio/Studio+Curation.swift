@@ -116,6 +116,7 @@ extension Studio {
     guard let folder, hasIndex, !indexNeedsRebuild else { return }
     curationGeneration += 1
     let generation = curationGeneration
+    curationStamp = indexStatus?.updatedAt
     let labels = curationLabels
     let engine = engine
     isCurating = true
@@ -137,10 +138,11 @@ extension Studio {
     }
   }
 
-  /// Re-labels when the index changed since the last pass.
+  /// Re-labels when the index changed since the last pass. The count alone
+  /// would miss five photos replaced by five others.
   func refreshCurationIfStale() {
     guard let status = indexStatus, status.indexed, !status.needsRebuild, !isCurating,
-      curation?.imageCount != status.count
+      curation?.imageCount != status.count || curationStamp != status.updatedAt
     else { return }
     refreshCuration()
   }

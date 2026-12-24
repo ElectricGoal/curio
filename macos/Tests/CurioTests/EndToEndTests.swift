@@ -42,8 +42,10 @@ final class EndToEndTests: XCTestCase {
     show(studio)
     studio.selectModel(Self.model)
 
-    // Browse: the folder's images appear before any indexing.
-    studio.open(folder)
+    // Browse: the folder's images appear before any indexing. Opened as an
+    // album already in the list: a newly added one would index itself, and
+    // this test starts the index by hand to watch the whole bar.
+    studio.open(folder, newlyAdded: false)
     try await wait("library scan") { !studio.isScanning && studio.indexStatus != nil }
     XCTAssertEqual(studio.library.count, 43)
     XCTAssertEqual(studio.indexStatus?.indexed, false)

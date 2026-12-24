@@ -113,24 +113,61 @@ public enum DuplicateMode: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
+/// A file Curio moved (to the Trash or another folder) and where it is now,
+/// which is all it takes to put it back.
+public struct MovedFile: Equatable, Sendable {
+  public let from: String
+  public let to: URL
+
+  public init(from: String, to: URL) {
+    self.from = from
+    self.to = to
+  }
+
+  /// Moves files back to where they were. One whose place has been taken
+  /// since, or that is no longer where it was moved to, is left alone.
+  public static func putBack(_ files: [MovedFile]) -> (restored: [String], failed: [String]) {
+    var restored: [String] = []
+    var failed: [String] = []
+    for file in files {
+      let home = URL(fileURLWithPath: file.from)
+      do {
+        guard !FileManager.default.fileExists(atPath: file.from) else { throw CocoaError(.fileWriteFileExists) }
+        try FileManager.default.createDirectory(
+          at: home.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: file.to, to: home)
+        restored.append(file.from)
+      } catch {
+        failed.append(file.from)
+      }
+    }
+    return (restored, failed)
+  }
+}
+
 public enum FileTrash {
   public struct Outcome: Equatable, Sendable {
     public let trashed: Set<String>
     public let failed: [String]
+    /// Where each trashed file went, for undoing.
+    public var moved: [MovedFile] = []
   }
 
   /// Moves files to the Trash, where they can be restored with Put Back.
   public static func move(_ paths: [String]) -> Outcome {
     var trashed: Set<String> = []
     var failed: [String] = []
+    var moved: [MovedFile] = []
     for path in paths {
       do {
-        try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+        var landed: NSURL?
+        try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: &landed)
         trashed.insert(path)
+        if let landed { moved.append(MovedFile(from: path, to: landed as URL)) }
       } catch {
         failed.append(path)
       }
     }
-    return Outcome(trashed: trashed, failed: failed)
+    return Outcome(trashed: trashed, failed: failed, moved: moved)
   }
 }

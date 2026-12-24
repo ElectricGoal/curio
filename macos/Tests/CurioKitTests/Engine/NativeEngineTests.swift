@@ -374,6 +374,52 @@ final class NativeEngineTests: XCTestCase {
     XCTAssertEqual(near.reclaimable, near.groups.flatMap { $0.files.filter { $0.keep == false } }.reduce(0) { $0 + $1.size })
   }
 
+  func testSearchFillsItsResultsPastFilesThatAreGone() async throws {
+    try paintSix()
+    try await index()
+    // The two best matches for "red" are deleted without the index knowing.
+    for name in ["red.png", "red-copy.png"] {
+      try FileManager.default.removeItem(at: photos.appendingPathComponent(name))
+    }
+    let found = try await engine.search(folder: photos, text: "red", limit: 2) { _ in }
+    XCTAssertEqual(found.images.count, 2, "the next best take their place")
+    XCTAssertFalse(found.images.contains { $0.name.hasPrefix("red") })
+  }
+
+  func testAFileEditedSinceIndexingIsNotOfferedAsADuplicate() async throws {
+    try paint("red.png", 1, 0, 0)
+    let twin = photos.appendingPathComponent("copy of red.png")
+    try FileManager.default.copyItem(at: photos.appendingPathComponent("red.png"), to: twin)
+    try await index()
+    let before = try await engine.duplicates(folder: photos, threshold: 1, exactOnly: true) { _ in }
+    XCTAssertEqual(before.groups.count, 1)
+
+    // The copy becomes a different picture; the index still holds its old hash.
+    try EmbeddingModelTests.writePNG(to: twin, width: 16, height: 24, red: 0, green: 0, blue: 1)
+    try FileManager.default.setAttributes(
+      [.modificationDate: Date(timeIntervalSinceNow: 60)], ofItemAtPath: twin.path)
+    for exactOnly in [true, false] {
+      let after = try await engine.duplicates(folder: photos, threshold: 0.94, exactOnly: exactOnly) { _ in }
+      XCTAssertEqual(after.groups.count, 0, "exactOnly: \(exactOnly)")
+    }
+  }
+
+  func testAFileRecreatedUnderAnotherSpellingOfItsNameIsIndexedOnce() async throws {
+    try paint("caf\u{E9}.png", 1, 0, 0)
+    try await index()
+    try FileManager.default.removeItem(at: photos.appendingPathComponent("caf\u{E9}.png"))
+    try paint("cafe\u{301}.png", 0, 1, 0)
+    try FileManager.default.setAttributes(
+      [.modificationDate: Date(timeIntervalSinceNow: 60)],
+      ofItemAtPath: photos.appendingPathComponent("cafe\u{301}.png").path)
+    try await index()
+
+    let status = try await engine.status(folder: photos)
+    XCTAssertEqual(status.count, 1)
+    let found = try await engine.duplicates(folder: photos, threshold: 0.5, exactOnly: false) { _ in }
+    XCTAssertEqual(found.groups.count, 0, "one file is not a duplicate of itself")
+  }
+
   // MARK: - Indexes from other versions
 
   func testAnIndexFromThePythonAppAsksForARebuildAndIsReplacedByOne() async throws {

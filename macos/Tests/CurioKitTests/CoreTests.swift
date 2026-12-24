@@ -106,11 +106,16 @@ final class PhotoTests: XCTestCase {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let nested = root.appendingPathComponent("trip")
     let hidden = root.appendingPathComponent(".curio")
-    for directory in [nested, hidden] {
+    let library = root.appendingPathComponent("Photos Library.photoslibrary/originals")
+    for directory in [nested, hidden, library] {
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
     defer { try? FileManager.default.removeItem(at: root) }
-    for file in ["a.JPG", "notes.txt", "trip/b.heic", ".curio/c.png", ".hidden.png"] {
+    // A package (another app's library) is not a folder of pictures to manage.
+    for file in [
+      "a.JPG", "notes.txt", "trip/b.heic", ".curio/c.png", ".hidden.png",
+      "Photos Library.photoslibrary/originals/d.jpg",
+    ] {
       try Data("x".utf8).write(to: root.appendingPathComponent(file))
     }
 

@@ -103,9 +103,15 @@ extension NativeEngine {
     let scores = VectorMath.scores(
       matrix: snapshot.matrix, rows: snapshot.paths.count, dimension: snapshot.dimension,
       query: vector)
-    let best = VectorMath.top(scores, limit: max(1, min(limit, Self.maximumResults)))
-    let images = best.compactMap {
-      record(for: folder, snapshot.paths[$0], similarity: Double(scores[$0]))
+    // Files trashed or moved since indexing are still in the index: go on down
+    // the ranking past them, or a search for what was just cleaned up comes back short.
+    let wanted = max(1, min(limit, Self.maximumResults))
+    var images: [ImageRecord] = []
+    for row in VectorMath.top(scores, limit: scores.count) {
+      if let found = record(for: folder, snapshot.paths[row], similarity: Double(scores[row])) {
+        images.append(found)
+        if images.count == wanted { break }
+      }
     }
     return SearchResponse(images: images, total: images.count, model: alias)
   }
@@ -117,6 +123,7 @@ extension NativeEngine {
     onProgress(EngineProgress("Comparing images", estimate: .start))
     let store = try openForReading(folder)
     let identical = try store.identicalFileGroups()
+    let known = try store.knownFiles()
     store.close()
     var near: [(paths: [String], similarity: Double)] = []
     var quality: [String: Float] = [:]
@@ -152,11 +159,13 @@ extension NativeEngine {
       EngineProgress(
         "Grouping duplicates", estimate: ProgressEstimate(fraction: 0.9, eta: nil, ceiling: 0.99)))
 
-    // Files moved or deleted since indexing must not appear as duplicates.
+    // Files moved, deleted or edited since indexing must not appear as
+    // duplicates: what the index knows about them is no longer what they are.
     var sizes: [String: Int64] = [:]
     func exists(_ path: String) -> Bool {
       if sizes[path] != nil { return true }
-      guard let record = record(for: folder, path) else { return false }
+      guard let record = record(for: folder, path), known[path]?.modified == record.modified
+      else { return false }
       sizes[path] = record.size
       return true
     }

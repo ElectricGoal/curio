@@ -24,6 +24,12 @@ struct FooterView: View {
           if let message = studio.footerMessage {
             Text(message).lineLimit(1).truncationMode(.tail)
           }
+          if let removal = studio.lastRemoval {
+            // Says what it undoes: the message beside it is often gone by the time it is wanted.
+            Button("Put back \(Format.images(removal.files.count))") { studio.undoLastRemoval() }
+              .buttonStyle(.plain).underline().foregroundStyle(Theme.foreground)
+              .help("Return what was moved to \(removal.destination == "Trash" ? "the Trash" : removal.destination) to where it was (⌥⌘Z)")
+          }
         }
         Spacer(minLength: Theme.Space.m)
         if let images = studio.footerImages {
@@ -91,12 +97,14 @@ struct StopActivityButton: View {
 
   var body: some View {
     if activity.kind.canCancel, !activity.isFinished {
-      Button(activity.kind.cancelsCooperatively ? "Pause" : "Cancel") { studio.cancelActivity() }
+      Button(activity.kind.keepsProgressWhenStopped ? "Pause" : "Cancel") { studio.cancelActivity() }
         .disabled(activity.isCancelling)
         .help(
-          activity.kind.cancelsCooperatively
+          activity.kind.keepsProgressWhenStopped
             ? "Stop after the current batch. What is finished is kept."
-            : "Stop this task")
+            : activity.kind == .rebuilding
+              ? "Stop the rebuild. The index you have now is kept; a rebuild starts over next time."
+              : "Stop this task")
     }
   }
 }

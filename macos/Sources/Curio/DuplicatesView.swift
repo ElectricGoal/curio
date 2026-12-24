@@ -44,7 +44,7 @@ struct DuplicatesView: View {
       isPresented: $confirmingTrashAll
     ) {
       Button("Move to Trash", role: .destructive) {
-        studio.moveToTrash(studio.duplicates?.extras ?? [])
+        studio.trashExtras()
       }
     } message: {
       Text("One image from each group is kept. You can restore the others from the Trash.")
@@ -138,7 +138,7 @@ private struct DuplicateSection: View {
       HStack(alignment: .firstTextBaseline) {
         Eyebrow(text: set.label)
         Spacer()
-        Button("Move \(Format.count(set.extras.count)) to Trash") { studio.moveToTrash(set.extras) }
+        Button("Move \(Format.count(set.extras.count)) to Trash") { studio.trashExtras(in: set) }
           .buttonStyle(SwissButtonStyle(kind: .secondary, compact: true))
           .disabled(studio.activity != nil)
       }

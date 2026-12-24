@@ -60,11 +60,14 @@ extension NativeEngine {
       if replacing, !finished { IndexStore.removeDatabase(at: rebuildURL) }
     }
 
+    // Compared byte for byte: a row whose name is spelled differently from the
+    // file on disk (the file was recreated with "é" composed the other way) is
+    // gone too, or the file would be indexed twice and look like its own duplicate.
+    let present = Set(files.map { Array($0.relativePath.utf8) })
+    let gone = try store.storedPaths().filter { !present.contains(Array($0.utf8)) }
+    try store.remove(gone)
     let known = try store.knownFiles()
     let skipped = try store.skipped()
-    let present = Set(files.map(\.relativePath))
-    let gone = known.keys.filter { !present.contains($0) }
-    try store.remove(gone)
     // New or changed files — but not ones that failed to decode and have not changed since.
     let work = files.filter {
       known[$0.relativePath]?.modified != $0.modified && skipped[$0.relativePath] != $0.modified

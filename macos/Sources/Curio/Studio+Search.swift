@@ -106,7 +106,8 @@ extension Studio {
       if interactive { needsIndexPrompt = true }
       return false
     }
-    guard activity == nil else {
+    // A model download has nothing to do with this folder's index: search goes on.
+    if let kind = activity?.kind, kind.usesFolder || kind == .removingModel {
       if interactive { status = "Search is available as soon as the current task finishes." }
       return false
     }
@@ -250,6 +251,50 @@ extension Studio {
     duplicates = duplicates?.keeping(photo.path, in: set.id)
   }
 
+  /// Trashes the extra copies of one duplicate group, or of all of them.
+  ///
+  /// The report may be older than the folder: a copy marked Keep that has
+  /// since been deleted or moved would leave its "extras" as the only copies.
+  /// So when something listed is no longer on disk, the report is corrected
+  /// and nothing is trashed: the groups have changed under the button.
+  func trashExtras(in set: DuplicateSet? = nil) {
+    guard let report = duplicates else { return }
+    let missing = Set(
+      report.sets.flatMap(\.photos).map(\.path).filter { !FileManager.default.fileExists(atPath: $0) })
+    guard missing.isEmpty else {
+      duplicates = report.removing(missing)
+      library = library.filter { !missing.contains($0.path) }
+      alert = AlertMessage(
+        title: "This folder has changed",
+        message:
+          "\(Format.images(missing.count)) listed here \(missing.count == 1 ? "is" : "are") no longer in the folder, so nothing was moved to the Trash. The groups have been updated: check which copies are kept, then try again."
+      )
+      return
+    }
+    moveToTrash(set.map { set in report.sets.first { $0.id == set.id }?.extras ?? [] } ?? report.extras)
+  }
+
+  /// Puts back the photos last moved to the Trash or to another folder.
+  func undoLastRemoval() {
+    guard let removal = lastRemoval, activity == nil, !isTrashing else { return }
+    lastRemoval = nil
+    isTrashing = true
+    Task {
+      let outcome = await Task.detached { MovedFile.putBack(removal.files) }.value
+      isTrashing = false
+      if !outcome.failed.isEmpty {
+        alert = AlertMessage(
+          title: "Some images could not be put back",
+          message: "They are still in \(removal.destination == "Trash" ? "the Trash" : removal.destination): "
+            + "their place has been taken, or they were moved again.\n"
+            + outcome.failed.prefix(5).map { URL(fileURLWithPath: $0).lastPathComponent }
+            .joined(separator: "\n"))
+      }
+      reloadLibrary()
+      status = "Put back \(Format.images(outcome.restored.count))"
+    }
+  }
+
   /// Moves photos to the Trash and drops them from everything on screen.
   func moveToTrash(_ photos: [Photo]) {
     // One batch at a time: a double-click must not try to trash the same files twice.
@@ -267,6 +312,7 @@ extension Studio {
       junkSelection.subtract(gone)
       if let reference, gone.contains(reference.path) { self.reference = nil }
       preview = nil
+      lastRemoval = outcome.moved.isEmpty ? nil : Removal(files: outcome.moved, destination: "Trash")
       status = "Moved \(Format.images(gone.count)) to the Trash"
       if !outcome.failed.isEmpty {
         alert = AlertMessage(

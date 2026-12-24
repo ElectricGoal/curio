@@ -194,6 +194,7 @@ extension Studio {
         if rebuild {
           clearSearch()
           curation = nil  // labelled with the old index; redone below
+          junkSelection = []  // chosen from groups that no longer exist
         }
       }
       refreshIndexStatus()

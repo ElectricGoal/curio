@@ -420,6 +420,70 @@ final class NativeEngineTests: XCTestCase {
     XCTAssertEqual(found.groups.count, 0, "one file is not a duplicate of itself")
   }
 
+  // MARK: - Checking another folder
+
+  func testAnotherFolderIsSortedIntoWhatTheAlbumHasAndWhatIsNew() async throws {
+    try paint("red.png", 1, 0, 0)
+    try paint("trip/green.png", 0, 1, 0)
+    try await index()
+    let card = root.appendingPathComponent("card")
+    try FileManager.default.createDirectory(at: card, withIntermediateDirectories: true)
+    // The same file under a camera's name, the same picture at another size, and one the album lacks.
+    try FileManager.default.copyItem(
+      at: photos.appendingPathComponent("red.png"), to: card.appendingPathComponent("IMG_1.png"))
+    try EmbeddingModelTests.writePNG(
+      to: card.appendingPathComponent("IMG_2.png"), width: 64, height: 24, red: 0, green: 1, blue: 0)
+    try EmbeddingModelTests.writePNG(
+      to: card.appendingPathComponent("IMG_3.png"), width: 32, height: 24, red: 0, green: 0, blue: 1)
+    try Data("not a picture".utf8).write(to: card.appendingPathComponent("IMG_4.jpg"))
+
+    let found = try await engine.compare(folder: photos, with: card) { _ in }
+
+    XCTAssertEqual(found.new.map(\.name), ["IMG_3.png"])
+    XCTAssertEqual(found.present.map(\.file.name), ["IMG_1.png", "IMG_2.png"])
+    XCTAssertEqual(found.present.map(\.isExact), [true, false])
+    XCTAssertEqual(
+      found.present.map { URL(fileURLWithPath: $0.existing).lastPathComponent }, ["red.png", "green.png"])
+    XCTAssertEqual(found.unreadable.map { URL(fileURLWithPath: $0).lastPathComponent }, ["IMG_4.jpg"])
+    XCTAssertFalse(
+      FileManager.default.fileExists(atPath: IndexStore.directory(in: card).path),
+      "the other folder is only read: a camera card gets no index")
+  }
+
+  func testAPhotoTheAlbumNoLongerHasCountsAsNew() async throws {
+    try paint("red.png", 1, 0, 0)
+    try paint("green.png", 0, 1, 0)
+    try await index()
+    let card = root.appendingPathComponent("card")
+    try FileManager.default.createDirectory(at: card, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(
+      at: photos.appendingPathComponent("red.png"), to: card.appendingPathComponent("IMG_1.png"))
+    // Deleted from the album since it was indexed: the index still lists it.
+    try FileManager.default.removeItem(at: photos.appendingPathComponent("red.png"))
+
+    let found = try await engine.compare(folder: photos, with: card) { _ in }
+    XCTAssertEqual(found.new.map(\.name), ["IMG_1.png"])
+    XCTAssertEqual(found.present, [])
+  }
+
+  func testAFolderInsideTheAlbumIsRefusedAndAnAlbumInsideTheFolderIsLeftOut() async throws {
+    try paint("red.png", 1, 0, 0)
+    try paint("trip/green.png", 0, 1, 0)
+    try await index()
+    do {
+      _ = try await engine.compare(folder: photos, with: photos.appendingPathComponent("trip")) { _ in }
+      XCTFail("expected an error")
+    } catch {
+      XCTAssertTrue(error.localizedDescription.contains("part of this album"), error.localizedDescription)
+    }
+    // The album's parent: the album's own pictures are not compared with themselves.
+    try EmbeddingModelTests.writePNG(
+      to: root.appendingPathComponent("loose.png"), width: 32, height: 24, red: 0, green: 0, blue: 1)
+    let found = try await engine.compare(folder: photos, with: root) { _ in }
+    XCTAssertEqual(found.new.map(\.name), ["loose.png"])
+    XCTAssertEqual(found.present, [])
+  }
+
   // MARK: - Indexes from other versions
 
   func testAnIndexFromThePythonAppAsksForARebuildAndIsReplacedByOne() async throws {

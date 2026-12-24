@@ -143,8 +143,14 @@ final class Studio: ObservableObject {
   @Published var duplicateMode: DuplicateMode = .nearIdentical {
     didSet { if duplicateMode != oldValue { duplicates = nil } }
   }
-  /// The photos last moved to the Trash or to another folder, while that can be undone.
-  @Published var lastRemoval: Removal?
+  /// What checking another folder against this album found, until it is dismissed.
+  @Published var folderCheck: FolderCheck?
+  /// Each batch of photos moved to the Trash or to another folder since the
+  /// app was opened, oldest first, while it can still be put back.
+  @Published var removals: [Removal] = []
+  var lastRemoval: Removal? { removals.last }
+  /// A long clean-up makes many batches; the oldest are let go.
+  static let removalsKept = 20
 
   // Tags, savedSearches and Clean Up
   @Published var curation: Curation? { didSet { junkGroups = Studio.junkGroups(curation, in: library) } }
@@ -225,10 +231,32 @@ final class Studio: ObservableObject {
   /// Whether there is anything to make a sample album from, looked up once.
   private(set) lazy var hasSamplePhotos = !Studio.samples(in: Studio.sampleSource).isEmpty
 
-  struct Removal: Equatable {
+  struct FolderCheck: Equatable {
+    /// The folder that was checked.
+    let source: URL
+    let result: FolderComparison
+  }
+
+  struct Removal: Equatable, Identifiable {
+    let id = UUID()
     let files: [MovedFile]
     /// "Trash", or the folder's name.
     let destination: String
+    /// The album they were taken from.
+    let album: URL
+    let date = Date()
+
+    /// "3 images from Holiday to the Trash, 10:42", for the Put Back menu.
+    var title: String {
+      "\(Format.images(files.count)) from \(album.lastPathComponent) to \(destination == "Trash" ? "the Trash" : destination), \(date.formatted(date: .omitted, time: .shortened))"
+    }
+  }
+
+  /// Remembers a batch so it can be put back; one that moved nothing is not worth a line.
+  func remember(_ files: [MovedFile], to destination: String) {
+    guard !files.isEmpty, let folder else { return }
+    removals.append(Removal(files: files, destination: destination, album: folder))
+    removals.removeFirst(max(0, removals.count - Studio.removalsKept))
   }
 
   /// The app as launched. Models, caches and settings live in the source
@@ -409,7 +437,7 @@ final class Studio: ObservableObject {
     reference = nil
     indexStatus = nil
     duplicates = nil
-    lastRemoval = nil
+    folderCheck = nil
     curation = nil
     filterRun = nil
     filterPreview = []
@@ -451,7 +479,6 @@ final class Studio: ObservableObject {
     folder = url
     // The previous album's photos must not show under this one's name while it is read.
     library = []
-    lastRemoval = nil
     updatePreferences { $0 = $0.opening(folder: url.path) }
     albumFolders = Studio.albums(preferences.recentFolders)
     // Switching albums keeps the tab: Duplicates in one album, then in the next.
@@ -460,6 +487,7 @@ final class Studio: ObservableObject {
     results = nil
     isSearching = false
     duplicates = nil
+    folderCheck = nil
     reference = nil
     shownRefinement = nil
     curation = nil

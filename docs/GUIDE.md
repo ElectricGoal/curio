@@ -43,6 +43,7 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 - **Trace a photo**: click any photo in the Filter preview to see its way through the chain — at each numbered step, whether it was kept, passed or removed, and why (how well it fitted the description, or how sure the model was, against what the step needs). The chain marks the same on each node, and the result says whether the photo made it.
 - For a step that has to be right, choose a model that **looks at each image**. A second model, [Liquid d1-2B](https://huggingface.co/LiquidAI/d1-2B) (run from Liquid AI's MLX builds, quantized to 8 or 4 bits; see [MODELS.md](MODELS.md)), then looks at every image reaching that step and answers it with yes or no, instead of the step being matched by description. On 83 mixed test images it kept every real "photo of people" where matching by description found 4 of 24, and it did not mistake logos and icons for "a product on a white background".
 - Looking is slow — about a third of a second per image on an M4, so a few minutes per thousand — and starts only when you press **Look Now**. You can pause at any time: each answer is kept with the folder, so an image is only ever looked at once per step.
+- **Look Now** on one step also answers the later steps that use the same model, in the same pass. Reading the picture is nearly all of the cost (on Liquid d1-2B, 8-bit: about 0.25 s an image for one question, 0.31 s for six), so a chain with several such steps costs little more than one.
 
 ## Index once, stay current
 
@@ -59,9 +60,15 @@ Everything Curio does, page by page. For installing, see the [README](../README.
 
 - Finds identical files, near-identical re-saves, or similar shots.
 - Marks one image per group to keep: the original rather than "copy of …", and for similar shots the **best shot**, the sharpest and best composed. Click another to keep that instead.
-- Extras go to the Trash, so they can be put back: **Put back** in the footer (or Edit ▸ Put Back Removed Photos, ⌥⌘Z) returns the last batch to where it was. The same works after Clean Up and after a Filter move.
+- Extras go to the Trash, so they can be put back: **Put back** in the footer (or Edit ▸ Put Back Last Removed Photos, ⌥⌘Z) returns the last batch to where it was. The same works after Clean Up and after a Filter move. Edit ▸ **Put Back** lists every batch removed since Curio was opened, up to 20, so any of them can go back on its own, whichever album is open.
 - A group is called **Identical files** only when every file in it is the same file. Copies of one shot grouped with a different frame are look-alikes to review.
 - Files changed, moved or deleted since the last index update are left out, and nothing is trashed if a listed file has gone missing meanwhile.
+
+### Do I already have these?
+
+- **Check a Folder…** on the Duplicates page (or Album ▸ Check a Folder for New Photos…) compares another folder, such as a camera card or Downloads, with the open album. Its photos are sorted into **New** and **Already in this album**: the same file under any name, or the same picture saved again (resized, re-compressed or converted).
+- **Copy New into This Album** copies only the new ones, into a folder inside the album named after the one they came from. The originals stay where they are, and the checked folder is only read: no index is written to it.
+- A photo the album used to have but no longer does counts as new.
 
 ## View
 

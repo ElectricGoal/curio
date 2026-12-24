@@ -197,6 +197,18 @@ final class FakeEngine: SearchEngine, @unchecked Sendable {
   ) async throws -> DuplicatesResponse {
     DuplicatesResponse(groups: duplicateGroups, redundant: 0, reclaimable: 0, threshold: threshold)
   }
+  /// What checking another folder finds, and which folders were checked.
+  var comparison = FolderComparison(new: [], present: [])
+  var compared: [URL] { lock.withLock { storedCompared } }
+  private var storedCompared: [URL] = []
+
+  func compare(folder: URL, with other: URL, onProgress: @escaping ProgressHandler) async throws
+    -> FolderComparison
+  {
+    lock.withLock { storedCompared.append(other) }
+    return comparison
+  }
+
   /// What a duplicate search finds.
   var duplicateGroups: [DuplicateGroup] = []
 
@@ -319,6 +331,60 @@ final class StudioEngineTests: XCTestCase {
     XCTAssertEqual(studio.reference?.path, cut)
   }
 
+  // MARK: - Checking another folder
+
+  func testNewPhotosFromAnotherFolderAreCopiedIntoTheAlbumAndTheRestLeftAlone() async throws {
+    let card = folder.deletingLastPathComponent().appendingPathComponent("card-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: card, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: card) }
+    func file(_ name: String) throws -> ImageRecord {
+      let url = card.appendingPathComponent(name)
+      try Data(name.utf8).write(to: url)
+      return ImageRecord(path: url.path, name: name, size: 1, modified: 0)
+    }
+    engine.status = .success(FakeEngine.indexed())
+    engine.comparison = FolderComparison(
+      new: [try file("IMG_3.jpg"), try file("IMG_5.jpg")],
+      present: [
+        FolderComparison.Match(
+          file: try file("IMG_1.jpg"), existing: folder.appendingPathComponent("a.jpg").path, isExact: true,
+          similarity: 1)
+      ])
+    let studio = try studio()
+    studio.open(folder)
+    try await wait("the index to be known") { studio.hasIndex && studio.library.count == 1 }
+
+    studio.checkFolder(card)
+    try await wait("the check") { studio.folderCheck != nil && studio.activity == nil }
+    XCTAssertEqual(engine.compared, [card])
+    XCTAssertEqual(studio.status, "2 new · 1 already here")
+
+    studio.copyNewPhotos()
+    try await wait("the copy") { studio.library.count == 3 && studio.activity == nil }
+
+    let inside = folder.appendingPathComponent(card.lastPathComponent)
+    XCTAssertEqual(
+      Set(try FileManager.default.contentsOfDirectory(atPath: inside.path)), ["IMG_3.jpg", "IMG_5.jpg"],
+      "only the new ones, in a folder named after where they came from")
+    XCTAssertTrue(FileManager.default.fileExists(atPath: card.appendingPathComponent("IMG_3.jpg").path), "copied, not moved")
+    XCTAssertNil(studio.folderCheck, "nothing new is left to show")
+  }
+
+  func testAFolderCheckBelongsToTheAlbumItWasMadeFor() async throws {
+    engine.status = .success(FakeEngine.indexed())
+    let other = folder.appendingPathComponent("other")
+    try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: other.appendingPathComponent("b.jpg"))
+    let studio = try studio()
+    studio.open(folder)
+    try await wait("the index to be known") { studio.hasIndex }
+    studio.checkFolder(folder.deletingLastPathComponent())
+    try await wait("the check") { studio.folderCheck != nil && studio.activity == nil }
+
+    studio.open(other)
+    XCTAssertNil(studio.folderCheck)
+  }
+
   // MARK: - Removing photos safely
 
   /// An indexed album with a.jpg and its copy, and the duplicates found in it.
@@ -394,6 +460,37 @@ final class StudioEngineTests: XCTestCase {
     XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
     XCTAssertTrue(FileManager.default.fileExists(atPath: keeper.path))
     XCTAssertNil(studio.lastRemoval, "one undo per removal")
+  }
+
+  func testEachBatchRemovedCanBePutBackOnItsOwn() async throws {
+    let probe = folder.appendingPathComponent("probe.jpg")
+    try Data("x".utf8).write(to: probe)
+    var landed: NSURL?
+    guard (try? FileManager.default.trashItem(at: probe, resultingItemURL: &landed)) != nil else {
+      throw XCTSkip("no Trash available")
+    }
+    if let landed { try? FileManager.default.removeItem(at: landed as URL) }
+    for name in ["b.jpg", "c.jpg"] { try Data("x".utf8).write(to: folder.appendingPathComponent(name)) }
+    let studio = try studio()
+    studio.open(folder)
+    try await wait("the folder to be read") { studio.library.count == 3 && !studio.isScanning }
+    func photo(_ name: String) throws -> Photo { try XCTUnwrap(studio.library.first { $0.name == name }) }
+
+    studio.moveToTrash([try photo("b.jpg")])
+    try await wait("the first batch") { studio.removals.count == 1 }
+    studio.moveToTrash([try photo("c.jpg")])
+    try await wait("the second batch") { studio.removals.count == 2 }
+    XCTAssertTrue(studio.removals[0].title.hasPrefix("1 image from \(folder.lastPathComponent) to the Trash"))
+
+    // The older batch goes back; the newer one is still there to put back.
+    studio.putBack(studio.removals[0])
+    try await wait("b.jpg to be back") { studio.library.contains { $0.name == "b.jpg" } }
+    XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("c.jpg").path))
+    XCTAssertEqual(studio.removals.map { $0.files.map(\.from) }, [[folder.appendingPathComponent("c.jpg").path]])
+
+    studio.undoLastRemoval()
+    try await wait("c.jpg to be back") { studio.library.contains { $0.name == "c.jpg" } }
+    XCTAssertTrue(studio.removals.isEmpty)
   }
 
   func testChoosingTheOpenAlbumAgainKeepsWhatIsOnScreen() async throws {

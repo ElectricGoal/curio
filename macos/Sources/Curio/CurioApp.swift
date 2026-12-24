@@ -111,9 +111,15 @@ struct CurioApp: App {
       }
       CommandGroup(after: .undoRedo) {
         // ⌘Z stays with the text being typed; this undoes what happened to files.
-        Button("Put Back Removed Photos") { studio.undoLastRemoval() }
+        Button("Put Back Last Removed Photos") { studio.undoLastRemoval() }
           .keyboardShortcut("z", modifiers: [.command, .option])
           .disabled(studio.lastRemoval == nil || studio.activity != nil)
+        // Every batch since the app was opened, newest first: a long clean-up is many of them.
+        Menu("Put Back") {
+          ForEach(studio.removals.reversed()) { removal in
+            Button(removal.title) { studio.putBack(removal) }
+          }
+        }.disabled(studio.removals.isEmpty || studio.activity != nil)
       }
       CommandGroup(after: .textEditing) {
         Button("Find…") { studio.focusSearch() }.keyboardShortcut("f")
@@ -135,6 +141,10 @@ struct CurioApp: App {
           studio.findDuplicates()
         }.keyboardShortcut("d", modifiers: [.command, .shift])
           .disabled(studio.folder == nil || studio.activity != nil)
+        Button("Check a Folder for New Photos…") {
+          studio.page = .duplicates
+          studio.chooseFolderToCheck()
+        }.disabled(studio.folder == nil || studio.activity != nil)
       }
     }
   }

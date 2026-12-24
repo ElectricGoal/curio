@@ -294,8 +294,13 @@ extension Studio {
 
   /// Puts back the photos last moved to the Trash or to another folder.
   func undoLastRemoval() {
-    guard let removal = lastRemoval, activity == nil, !isTrashing else { return }
-    lastRemoval = nil
+    if let removal = lastRemoval { putBack(removal) }
+  }
+
+  /// Puts back one batch of removed photos, whichever album is open now.
+  func putBack(_ removal: Removal) {
+    guard removals.contains(removal), activity == nil, !isTrashing else { return }
+    removals.removeAll { $0.id == removal.id }
     isTrashing = true
     Task {
       let outcome = await Task.detached { MovedFile.putBack(removal.files) }.value
@@ -308,8 +313,10 @@ extension Studio {
             + outcome.failed.prefix(5).map { URL(fileURLWithPath: $0).lastPathComponent }
             .joined(separator: "\n"))
       }
-      reloadLibrary()
+      // They went back to their own album, which may not be the one on screen.
+      if removal.album == folder { reloadLibrary() }
       status = "Put back \(Format.images(outcome.restored.count))"
+        + (removal.album == folder ? "" : " in \(removal.album.lastPathComponent)")
     }
   }
 
@@ -330,7 +337,7 @@ extension Studio {
       junkSelection.subtract(gone)
       if let reference, gone.contains(reference.path) { self.reference = nil }
       preview = nil
-      lastRemoval = outcome.moved.isEmpty ? nil : Removal(files: outcome.moved, destination: "Trash")
+      remember(outcome.moved, to: "Trash")
       status = "Moved \(Format.images(gone.count)) to the Trash"
       if !outcome.failed.isEmpty {
         alert = AlertMessage(

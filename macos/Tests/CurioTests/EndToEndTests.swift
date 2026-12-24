@@ -175,6 +175,30 @@ final class EndToEndTests: XCTestCase {
     try await pause(1.0)
     try await snapshot("06-duplicates")
 
+    // Another folder checked against the album: a copy under a camera's name
+    // is recognised, and pictures the album lacks are new.
+    let card = workspace.appendingPathComponent("card")
+    try FileManager.default.createDirectory(at: card, withIntermediateDirectories: true)
+    let others = try FileManager.default.contentsOfDirectory(atPath: Self.samples.path)
+      .filter { $0.hasSuffix(".heic") }.sorted().dropFirst(40).prefix(5)
+    try XCTSkipUnless(others.count == 5, "expected more sample images")
+    for name in others {
+      try FileManager.default.copyItem(
+        at: Self.samples.appendingPathComponent(name), to: card.appendingPathComponent(name))
+    }
+    try FileManager.default.copyItem(
+      at: Self.samples.appendingPathComponent("Big Sur Road.heic"), to: card.appendingPathComponent("IMG_0001.heic"))
+    studio.checkFolder(card)
+    try await wait("folder check") { studio.folderCheck != nil && studio.activity == nil }
+    let check = try XCTUnwrap(studio.folderCheck?.result)
+    XCTAssertEqual(check.present.filter(\.isExact).map(\.file.name), ["IMG_0001.heic"])
+    XCTAssertEqual(check.new.count + check.present.count, 6)
+    print("folder check: \(check.new.count) new, present \(check.present.map { "\($0.file.name)=\(Format.score($0.similarity))" })")
+    XCTAssertGreaterThanOrEqual(check.new.count, 3, "pictures the album does not have are not mistaken for ones it has")
+    try await pause(1.0)
+    try await snapshot("06b-folder-check")
+    studio.folderCheck = nil
+
     // Trashing extras updates every list and leaves the keepers.
     let exact = try XCTUnwrap(report.sets.first { $0.isExact })
     studio.moveToTrash(exact.extras)

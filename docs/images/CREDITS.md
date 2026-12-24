@@ -1,6 +1,6 @@
 # Image credits
 
-The screenshots and demo in this folder show Curio searching a sample set of 88 images. 84 come from Wikimedia Commons, each marked CC0 or public domain there; the other 4 are resized, re-compressed or cropped copies of them, made to show duplicate finding. File names describe what each image shows. None of the images are stored in this repository except as they appear in the screenshots.
+The screenshots and demos in this folder show Curio searching a sample set of 88 images. 84 come from Wikimedia Commons, each marked CC0 or public domain there; the other 4 are resized, re-compressed or cropped copies of them, made to show duplicate finding. File names describe what each image shows. None of the images are stored in this repository except as they appear in the screenshots.
 
 | File in the sample set | Source | Licence |
 |---|---|---|

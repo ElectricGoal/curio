@@ -4,7 +4,7 @@
 
 <h1 align="center">Curio</h1>
 
-<p align="center"><b>Search your photo folders by describing them. On-device, no account.</b></p>
+<p align="center"><b>Search your photo folders by describing them, then sort them with a chain of plain-language filters. On-device, no account.</b></p>
 
 <p align="center">
   <a href="https://github.com/ElectricGoal/curio/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ElectricGoal/curio"></a>
@@ -14,9 +14,23 @@
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-<p align="center"><img src="docs/images/demo.gif" width="800" alt="Adding an album to Curio: it indexes itself, suggests example searches, and typing &quot;city at night&quot; brings night skylines to the top"></p>
+<p align="center"><img src="docs/images/demo.gif" width="800" alt="Adding an album to Curio: it indexes itself, suggests searches that fit the album, and typing &quot;city at night&quot; brings night skylines to the top"></p>
 
-A native macOS app for curating your images: browse any folder, find a picture by describing it, and clear out duplicates. Search runs on your Mac's GPU, works offline once its model is downloaded, and your photos never leave your Mac.
+A native macOS app for curating your images: browse any folder, find a picture by describing it, narrow a folder down with a chain of filters, and clear out duplicates. Everything runs on your Mac's GPU, works offline once its models are downloaded, and your photos never leave your Mac.
+
+## Filter in steps
+
+<p align="center"><img src="docs/images/filter.gif" width="800" alt="Building a filter chain in Curio: keeping &quot;a photo of a dog&quot; takes 88 photos to 16, removing &quot;a painting or drawing&quot; leaves 13, and a vision model that looks at each photo keeps the 6 where a dog is lying down; then one photo's trace through the steps, and Copy 6 images"></p>
+
+Sorting a folder is rarely one search. The **Filter** page is a chain of steps written in plain language and run top to bottom: each step **keeps** or **removes** the photos it describes and passes the rest on, until what is left is what you wanted.
+
+- **Every step shows its work.** Each one says how many photos went in and how many it took out ("88 → 16 · 72 out"). Click a step to see what is left after it, or what it removed.
+- **Instant by default, careful where it has to be right.** A step normally matches its description against the search index, which takes no time. Switch a step to a vision model ([Liquid d1-2B](https://huggingface.co/LiquidAI/d1-2B)) and it looks at each remaining photo and answers yes or no. In the demo above, matching "a dog lying down" by description kept 10 of the 13 photos, among them a sign and a dog standing on a beach; looking at each one kept 6.
+- **Looking is paid for once.** It takes about a third of a second per photo on an M4 and starts only when you press **Look Now**. Answers are kept with the folder, and later steps that use the same model are answered in the same pass.
+- **Trace any photo.** Click a photo to see what each numbered step decided about it and why: how well it fitted the description, or how sure the model was.
+- **Send the result to a folder.** Copy or move what is left; nothing is overwritten, a move can be put back, and the chain is remembered for next time.
+
+More in the [guide](docs/GUIDE.md#filter-in-steps).
 
 ## Install
 
@@ -55,9 +69,9 @@ open /Applications/Curio.app
 ## Features
 
 - **Search by meaning**: type "a quiet beach at sunset" or "receipts" and results update as you type, or search by example image (or by one part of a photo) and steer it with words ("at night", "-people").
+- **Filter in steps**: a chain of keep/remove steps by description, each showing what it took out, with an optional vision model that looks at each image when a step has to be right; trace any photo through the chain, then copy or move the result to a folder ([above](#filter-in-steps)).
 - **Find duplicates**: identical files, re-saves and similar shots, with the best shot marked to keep; extras go to the Trash. Check a camera card or Downloads against an album and copy in only what is new.
 - **Clean Up**: gathers screenshots, memes, receipts, blurry and dark shots for you to review and remove in one step.
-- **Filter in steps**: a chain of keep/remove steps by description, with an optional vision model ([Liquid d1-2B](https://huggingface.co/LiquidAI/d1-2B)) that looks at each image when a step has to be right; copy or move the result to a folder.
 - **Tags** that stay current as you add photos: Curio tags photos on its own, and you can add your own tags (from a search, or by describing what they gather), then rename, hide, pin or remove any of them; tags are shared across albums.
 - **Index once, stay current**: once a search model is installed, a new album of up to 5,000 images indexes itself; pause, quit or unplug mid-index and nothing is lost; updates read only new or changed files.
 
@@ -67,11 +81,11 @@ The full manual is in **[docs/GUIDE.md](docs/GUIDE.md)**; the models, their size
 
 ## Screenshots
 
-| Search by description | Duplicates | Filter chain (dark mode) |
+| Search by description | Duplicates | Filter chain with a photo's trace (dark mode) |
 |---|---|---|
-| <img src="docs/images/search.jpg" alt="Results for &quot;dog on a sofa&quot;, dogs first"> | <img src="docs/images/duplicates.jpg" alt="Near-identical groups, each with one copy marked Keep and the others Trash"> | <img src="docs/images/filter-dark.jpg" alt="A three-step filter chain keeping photos of dogs and cats, in dark mode"> |
+| <img src="docs/images/search.jpg" alt="Results for &quot;dog on a sofa&quot;, dogs first"> | <img src="docs/images/duplicates.jpg" alt="Near-identical groups, each with one copy marked Keep and the others Trash"> | <img src="docs/images/filter-dark.jpg" alt="A three-step filter chain keeping photos of dogs lying down, with one photo's trace through the steps, in dark mode"> |
 
-Shown with MobileCLIP-S4 on a sample of public-domain images ([credits](docs/images/CREDITS.md)).
+Shown with MobileCLIP-S4, and Liquid d1-2B for the filter step that looks at each photo, on a sample of public-domain images ([credits](docs/images/CREDITS.md)).
 
 ## Why Curio
 
